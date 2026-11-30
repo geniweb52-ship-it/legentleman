@@ -83,14 +83,14 @@ header('X-Robots-Tag: noindex');
         <div class="label">Facturé à</div>
         <strong><?= e(trim(($order['first_name'] ?? '') . ' ' . ($order['last_name'] ?? '')) ?: $order['customer_name']) ?></strong><br>
         <?= e($order['phone']) ?><br>
-        <?= e($order['address']) ?><?= $order['zone_name'] ? '<br>' . e($order['zone_name']) : '' ?>
+        <?php if (order_is_pickup($order)): ?>Retrait en boutique<br><span class="muted"><?= e(pickup_address()) ?></span><?php else: ?><?= e($order['address']) ?><?= $order['zone_name'] ? '<br>' . e($order['zone_name']) : '' ?><?php endif; ?>
         <?php if (!empty($order['note'])): ?><br><span class="muted">Note : <?= e($order['note']) ?></span><?php endif; ?>
       </div>
       <div>
         <div class="label">Paiement</div>
-        <strong><?= e(payment_label((string) $order['payment_method'])) ?></strong><br>
+        <strong><?= e(order_payment_label($order)) ?></strong><br>
         <?php if ($paid): ?>Payé le <?= e(date('d/m/Y à H:i', strtotime((string) $order['paid_at']))) ?><?= $order['wave_transaction_id'] ? '<br><span class="muted">Transaction ' . e($order['wave_transaction_id']) . '</span>' : '' ?>
-        <?php elseif ($order['payment_method'] === 'delivery'): ?>À régler en espèces à la livraison
+        <?php elseif ($order['payment_method'] === 'delivery'): ?><?= order_is_pickup($order) ? 'À régler en boutique au retrait' : 'À régler en espèces à la livraison' ?>
         <?php else: ?>En attente de paiement<?php endif; ?>
       </div>
     </div>
@@ -121,7 +121,7 @@ header('X-Robots-Tag: noindex');
 
     <div class="totals">
       <div><span class="muted">Sous-total</span><span class="num"><?= money((int) $order['subtotal']) ?></span></div>
-      <div><span class="muted">Livraison</span><span class="num"><?= (int) $order['delivery_fee'] ? money((int) $order['delivery_fee']) : 'Offerte' ?></span></div>
+      <div><span class="muted"><?= order_is_pickup($order) ? 'Retrait en boutique' : 'Livraison' ?></span><span class="num"><?= order_is_pickup($order) ? 'Gratuit' : ((int) $order['delivery_fee'] ? money((int) $order['delivery_fee']) : 'Offerte') ?></span></div>
       <div class="grand"><span>Total</span><span class="num"><?= money((int) $order['total']) ?></span></div>
       <?php if ($paid): ?><div style="color:var(--forest);font-weight:600"><span>Montant réglé</span><span class="num"><?= money((int) $order['total']) ?></span></div><?php endif; ?>
     </div>

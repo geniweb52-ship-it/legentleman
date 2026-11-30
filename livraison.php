@@ -9,11 +9,15 @@ ob_start(); ?>
 <div class="rounded-xl border border-line bg-white divide-y divide-line">
   <?php foreach ($zones as $z): ?><div class="flex justify-between gap-4 px-5 py-3.5 text-sm"><span class="flex items-center gap-2"><?= icon('map-pin', 'w-4 h-4 text-forest shrink-0') ?><?= e($z['name']) ?></span><span class="font-semibold tabular-nums whitespace-nowrap"><?= money((int) $z['fee']) ?></span></div><?php endforeach; ?>
 </div>
+<?php if (pickup_enabled()): ?>
+<h2>Retrait en boutique</h2>
+<p>Vous préférez passer nous voir ? Choisissez « Retrait en boutique » au moment de la commande : c’est gratuit. Récupérez votre commande à <strong><?= e(pickup_address()) ?></strong><?= pickup_hours() !== '' ? ' (' . e(pickup_hours()) . ')' : '' ?>, dès que nous vous prévenons sur WhatsApp qu’elle est prête. <?= online_payment_enabled() ? 'Vous pouvez la payer en ligne à l’avance (Wave ou Orange Money) ou en boutique au moment du retrait.' : 'Vous la réglez en boutique au moment du retrait.' ?></p>
+<?php endif; ?>
 <h2>Délais</h2>
 <ul><li>Dakar et banlieue : 24 à 48 h.</li><li>Régions : 2 à 4 jours ouvrés.</li><li>Nous vous appelons ou vous écrivons sur WhatsApp avant chaque livraison.</li></ul>
 <h2>Paiement</h2>
 <?php if (online_payment_enabled()): ?>
-  <p>Payez en ligne au moment de la commande (Wave ou Orange Money, sur la page sécurisée de notre prestataire 221 Pay), ou en espèces au livreur à la réception : préparez si possible le montant exact.</p>
+  <p>Payez en ligne au moment de la commande (Wave ou Orange Money, sur la page sécurisée de notre prestataire 221 Pay), ou en espèces au livreur à la réception : préparez si possible le montant exact.<?= pickup_enabled() ? ' Pour un retrait en boutique : en ligne à l’avance, ou sur place au moment du retrait.' : '' ?></p>
 <?php else: ?>
   <p>Payez par Wave, Orange Money ou en espèces au livreur à la réception : préparez si possible le montant exact.</p>
 <?php endif; ?>

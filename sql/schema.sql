@@ -89,6 +89,7 @@ CREATE TABLE IF NOT EXISTS orders (
   reference VARCHAR(30) NOT NULL UNIQUE,
   customer_id INT UNSIGNED NULL,
   delivery_zone_id INT UNSIGNED NULL,
+  fulfillment ENUM('livraison','retrait') NOT NULL DEFAULT 'livraison',
   campaign_id BIGINT UNSIGNED NULL,
   customer_name VARCHAR(160) NOT NULL,
   first_name VARCHAR(80) NULL,

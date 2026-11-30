@@ -11,9 +11,10 @@ const ORDER_STATUSES = [
     'annulee' => ['Annulée', 'bg-gray-100 text-gray-500 ring-gray-200'],
 ];
 
-function status_badge(string $status): string
+function status_badge(string $status, bool $pickup = false): string
 {
     [$label, $cls] = ORDER_STATUSES[$status] ?? [$status, 'bg-gray-100 text-gray-600 ring-gray-200'];
+    if ($pickup && function_exists('order_status_label')) $label = order_status_label($status, true, $label);
     return '<span class="inline-flex items-center h-7 px-2.5 rounded-md text-xs font-semibold ring-1 ring-inset whitespace-nowrap ' . $cls . '">' . e($label) . '</span>';
 }
 

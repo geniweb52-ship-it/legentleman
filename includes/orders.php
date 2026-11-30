@@ -99,6 +99,40 @@ function orders_channel_ensure(PDO $pdo): void
     }
 }
 
+/* ------------------------------------------------- Livraison / retrait */
+
+/** La commande est à retirer en boutique (et non à livrer). */
+function order_is_pickup(array $order): bool
+{
+    return ($order['fulfillment'] ?? 'livraison') === 'retrait';
+}
+
+/** Ajoute la colonne « fulfillment » (livraison / retrait en boutique) aux bases existantes. */
+function orders_fulfillment_ensure(PDO $pdo): void
+{
+    static $done = false;
+    if ($done) return;
+    $done = true;
+    if (!$pdo->query("SHOW COLUMNS FROM orders LIKE 'fulfillment'")->fetch()) {
+        $pdo->exec("ALTER TABLE orders ADD COLUMN fulfillment ENUM('livraison','retrait') NOT NULL DEFAULT 'livraison' AFTER delivery_zone_id");
+    }
+}
+
+/** Libellé d'un statut, adapté au retrait en boutique (« Prête à retirer », « Retirée »). */
+function order_status_label(string $status, bool $pickup = false, string $default = ''): string
+{
+    if ($pickup && $status === 'expediee') return 'Prête à retirer';
+    if ($pickup && $status === 'livree') return 'Retirée';
+    return $default !== '' ? $default : $status;
+}
+
+/** Petit badge « Retrait boutique ». */
+function order_pickup_badge(array $order): string
+{
+    if (!order_is_pickup($order)) return '';
+    return '<span class="inline-flex items-center gap-1 rounded-full bg-amber-50 text-amber-800 px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap">' . icon('map-pin', 'w-3 h-3') . ' Retrait boutique</span>';
+}
+
 /** Petit badge « WhatsApp » pour les commandes passées via le bouton WhatsApp. */
 function order_channel_badge(array $order): string
 {
@@ -117,13 +151,23 @@ function payment_label(string $method): string
     ][$method] ?? $method;
 }
 
+/** Libellé du paiement d'une commande (« delivery » = à la réception : au livreur ou en boutique). */
+function order_payment_label(array $order): string
+{
+    if (($order['payment_method'] ?? '') === 'delivery' && order_is_pickup($order)) return 'Paiement en boutique au retrait';
+    return payment_label((string) ($order['payment_method'] ?? ''));
+}
+
 /**
  * Modes de paiement proposés au client : [valeur, libellé, précision, couleur].
- * Paiement en ligne actif : « Payer en ligne » ou « Payer à la livraison ». Sinon : Wave, Orange Money (via WhatsApp) ou livraison.
+ * Paiement en ligne actif : « Payer en ligne » ou « Payer à la livraison / en boutique ». Sinon : Wave, Orange Money (via WhatsApp) ou à la réception.
+ * La valeur « delivery » signifie « paiement à la réception » : au livreur, ou en boutique pour un retrait.
  */
-function checkout_payment_options(): array
+function checkout_payment_options(bool $pickup = false): array
 {
-    $delivery = ['delivery', 'Payer à la livraison', 'Espèces à la réception', '#2E4A36'];
+    $delivery = $pickup
+        ? ['delivery', 'Payer en boutique', 'Au moment du retrait', '#2E4A36']
+        : ['delivery', 'Payer à la livraison', 'Espèces à la réception', '#2E4A36'];
     if (online_payment_enabled()) {
         return [[ONLINE_PAYMENT_METHOD, 'Payer en ligne', 'Wave ou Orange Money, paiement sécurisé', '#C8A15A'], $delivery];
     }
@@ -165,7 +209,9 @@ function order_whatsapp_message(array $order, array $items): string
     $lines[] = '👤 Prénom : ' . ($order['first_name'] ?: $order['customer_name']);
     if (!empty($order['last_name'])) $lines[] = '👤 Nom : ' . $order['last_name'];
     $lines[] = '📞 Téléphone : ' . $order['phone'];
-    $lines[] = '📍 Livraison : ' . trim(($order['zone_name'] ?? '') . ' — ' . $order['address'], ' —');
+    $lines[] = order_is_pickup($order)
+        ? '🏬 Retrait en boutique : ' . pickup_place_text()
+        : '📍 Livraison : ' . trim(($order['zone_name'] ?? '') . ' — ' . $order['address'], ' —');
     if (!empty($order['note'])) $lines[] = '📝 Instructions : ' . $order['note'];
     $lines[] = '';
     $lines[] = '🛍️ Articles :';
@@ -194,15 +240,15 @@ function order_whatsapp_message(array $order, array $items): string
     }
     $lines[] = '';
     $lines[] = 'Sous-total : ' . money((int) $order['subtotal']);
-    $lines[] = 'Livraison : ' . ((int) $order['delivery_fee'] ? money((int) $order['delivery_fee']) : 'offerte');
+    $lines[] = order_is_pickup($order) ? 'Livraison : aucune (retrait en boutique)' : 'Livraison : ' . ((int) $order['delivery_fee'] ? money((int) $order['delivery_fee']) : 'offerte');
     $lines[] = '💰 Total : ' . money((int) $order['total']);
     $paymentMethod = (string) $order['payment_method'];
-    $lines[] = '💳 Paiement : ' . payment_label($paymentMethod) . (order_is_paid($order) ? ' — PAYÉ ✅' . ($order['wave_transaction_id'] ? ' (transaction ' . $order['wave_transaction_id'] . ')' : '') : ' — en attente');
+    $lines[] = '💳 Paiement : ' . order_payment_label($order) . (order_is_paid($order) ? ' — PAYÉ ✅' . ($order['wave_transaction_id'] ? ' (transaction ' . $order['wave_transaction_id'] . ')' : '') : ' — en attente');
     if (!order_is_paid($order)) {
         if ($paymentMethod === ONLINE_PAYMENT_METHOD) $lines[] = 'Je règle en ligne (Wave ou Orange Money) : ' . online_pay_link((string) $order['reference']);
         elseif ($paymentMethod === 'wave') $lines[] = 'Merci de m’envoyer le lien de paiement Wave. Après le règlement, je vous transmettrai une capture du reçu.';
         elseif ($paymentMethod === 'orange') $lines[] = 'Merci de m’envoyer les instructions de paiement Orange Money. Après le règlement, je vous transmettrai une capture du reçu.';
-        else $lines[] = 'Je réglerai le montant au livreur à la réception.';
+        else $lines[] = order_is_pickup($order) ? 'Je réglerai le montant en boutique au moment du retrait.' : 'Je réglerai le montant au livreur à la réception.';
     }
     $lines[] = '';
     $lines[] = '📄 Ma facture : ' . invoice_url((string) $order['reference']);

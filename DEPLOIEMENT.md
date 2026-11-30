@@ -184,3 +184,19 @@ L'option « Payer en ligne » apparaît alors à la commande : le site crée un 
 le client y choisit Wave ou Orange Money, puis revient sur sa page de confirmation. La base est mise à jour toute seule
 à la première commande payée en ligne (sinon : `sql/migration-2026-11-221pay.sql`). Sans webhook, le paiement est quand
 même confirmé quand le client revient sur le site, ouvre son suivi ou sa facture, et quand la commande est ouverte dans l'admin.
+
+## Retrait en boutique
+
+À la commande, le client choisit **Livraison à domicile** (zone + adresse, frais selon la zone) ou **Retrait en boutique**
+(gratuit, sans adresse). Il paie ensuite en ligne (221 Pay) ou à la réception : au livreur, ou en boutique au retrait.
+Réglages dans `config.php` :
+
+```php
+const SHOP_PICKUP_ENABLED = true;                  // false pour masquer le retrait
+const SHOP_PICKUP_ADDRESS = 'Adresse de la boutique'; // '' = SHOP_ADDRESS
+const SHOP_PICKUP_HOURS = 'Lun–Sam, 10h–20h';
+```
+
+Admin → Commandes : badge « Retrait boutique » et filtre « Retraits en boutique ». Pour ces commandes, les statuts
+« Expédiée » et « Livrée » s'affichent « Prête à retirer » et « Retirée » ; passer à « Retirée » enregistre le paiement en
+boutique. La colonne `orders.fulfillment` est ajoutée toute seule (sinon : `sql/migration-2026-11-retrait.sql`).

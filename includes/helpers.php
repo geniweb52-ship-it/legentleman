@@ -49,6 +49,30 @@ function online_payment_enabled(): bool
     return payment_config('PAY221_API_KEY') !== '';
 }
 
+/** Le retrait en boutique est proposé (SHOP_PICKUP_ENABLED dans config.php, actif par défaut). */
+function pickup_enabled(): bool
+{
+    return !defined('SHOP_PICKUP_ENABLED') || (bool) constant('SHOP_PICKUP_ENABLED');
+}
+
+/** Adresse de retrait en boutique (SHOP_PICKUP_ADDRESS, sinon SHOP_ADDRESS). */
+function pickup_address(): string
+{
+    return payment_config('SHOP_PICKUP_ADDRESS') ?: SHOP_ADDRESS;
+}
+
+/** Horaires de retrait (SHOP_PICKUP_HOURS), ou ''. */
+function pickup_hours(): string
+{
+    return payment_config('SHOP_PICKUP_HOURS');
+}
+
+/** Adresse + horaires de la boutique sur une ligne. */
+function pickup_place_text(): string
+{
+    return pickup_address() . (pickup_hours() !== '' ? ' (' . pickup_hours() . ')' : '');
+}
+
 /** Moyens de paiement acceptés, en une phrase courte (bandeaux de réassurance, FAQ…). */
 function payment_methods_text(): string
 {

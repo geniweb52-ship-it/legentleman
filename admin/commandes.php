@@ -3,6 +3,7 @@ require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/ui.php';
 require_once dirname(__DIR__) . '/includes/orders.php';
 orders_channel_ensure($pdo);
+orders_fulfillment_ensure($pdo);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     admin_post_guard();
@@ -43,7 +44,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $pdo->prepare("UPDATE orders SET status=?, paid_at=IF(? IN ('payee','livree') AND paid_at IS NULL AND (?='payee' OR payment_method='delivery'), NOW(), paid_at) WHERE id=?")
             ->execute([$status, $status, $status, (int) $order['id']]);
         $pdo->commit();
-        flash('Commande ' . $ref . ' : ' . ORDER_STATUSES[$status][0] . ($sign === '+' ? ' (articles remis en stock)' : '') . '.');
+        flash('Commande ' . $ref . ' : ' . order_status_label($status, order_is_pickup($order), ORDER_STATUSES[$status][0]) . ($sign === '+' ? ' (articles remis en stock)' : '') . '.');
     }
     redirect('commandes.php?' . http_build_query(['ref' => $ref]));
 }
@@ -59,6 +60,8 @@ if ($order) {
     $history->execute([$order['phone']]);
     $history = $history->fetch();
     $first = $order['first_name'] ?: $order['customer_name'];
+    $isPickup = order_is_pickup($order);
+    $statusText = fn(string $k) => order_status_label($k, $isPickup, ORDER_STATUSES[$k][0]);
     if ($order['paid_at']) {
         $paymentInstruction = 'Votre paiement est confirmé.';
     } elseif ($order['payment_method'] === ONLINE_PAYMENT_METHOD) {
@@ -67,15 +70,22 @@ if ($order) {
         $paymentInstruction = 'Vous avez choisi Wave. Nous vous enverrons le lien de paiement dans cette conversation. Après le règlement, envoyez-nous une capture du reçu.';
     } elseif ($order['payment_method'] === 'orange') {
         $paymentInstruction = 'Vous avez choisi Orange Money. Nous vous enverrons les instructions de paiement dans cette conversation. Après le règlement, envoyez-nous une capture du reçu.';
+    } elseif ($isPickup) {
+        $paymentInstruction = 'Vous avez choisi le paiement en boutique : le montant sera à régler au moment du retrait.';
     } else {
         $paymentInstruction = 'Vous avez choisi le paiement à la livraison : le montant sera à régler au livreur à la réception.';
     }
     $orderReadyDate = order_ready_date($items);
-    $readyInfo = $orderReadyDate ? ' Vos articles sur commande seront prêts le ' . date_fr($orderReadyDate, true) . ' : nous vous recontacterons pour la livraison.' : '';
+    $readyInfo = $orderReadyDate ? ' Vos articles sur commande seront prêts le ' . date_fr($orderReadyDate, true) . ' : nous vous recontacterons pour ' . ($isPickup ? 'le retrait.' : 'la livraison.') : '';
+    $amountDue = $order['payment_method'] === 'delivery' && !$order['paid_at'] ? 'Montant à régler : ' . fcfa((int) $order['total']) . '. ' : '';
     $messages = [
-        'Confirmer la commande' => "Bonjour $first, nous avons bien reçu votre commande {$order['reference']} (" . fcfa((int) $order['total']) . ").$readyInfo $paymentInstruction Merci pour votre confiance ! — " . SHOP_NAME,
-        'Annoncer la livraison' => "Bonjour $first, votre commande {$order['reference']} est en route ! Le livreur vous appellera à l'approche. " . ($order['payment_method'] === 'delivery' && !$order['paid_at'] ? 'Montant à régler : ' . fcfa((int) $order['total']) . '. ' : '') . '— ' . SHOP_NAME,
+        'Confirmer la commande' => "Bonjour $first, nous avons bien reçu votre commande {$order['reference']} (" . fcfa((int) $order['total']) . ")." . ($isPickup ? ' Retrait en boutique : ' . pickup_place_text() . '.' : '') . "$readyInfo $paymentInstruction Merci pour votre confiance ! — " . SHOP_NAME,
     ];
+    if ($isPickup) {
+        $messages['Prévenir : commande prête à retirer'] = "Bonjour $first, votre commande {$order['reference']} est prête ! Vous pouvez venir la récupérer à la boutique : " . pickup_place_text() . '. Présentez simplement votre référence. ' . $amountDue . '— ' . SHOP_NAME;
+    } else {
+        $messages['Annoncer la livraison'] = "Bonjour $first, votre commande {$order['reference']} est en route ! Le livreur vous appellera à l'approche. " . $amountDue . '— ' . SHOP_NAME;
+    }
     if (!$order['paid_at'] && $order['payment_method'] === ONLINE_PAYMENT_METHOD) {
         $messages['Envoyer le lien de paiement en ligne'] = "Bonjour $first,\n\nPour votre commande {$order['reference']} :\nMontant à payer : " . fcfa((int) $order['total']) . "\nLien de paiement (Wave ou Orange Money) : " . online_pay_link((string) $order['reference']) . "\n\nVotre commande sera confirmée automatiquement après le paiement.\n— " . SHOP_NAME;
     } elseif (!$order['paid_at'] && $order['payment_method'] === 'wave') {
@@ -102,9 +112,9 @@ if ($order) {
       <div class="space-y-5">
         <?= card_open() ?>
           <div class="flex flex-wrap items-center justify-between gap-4">
-            <div class="flex items-center gap-3 flex-wrap"><?= status_badge((string) $order['status']) ?><?= order_channel_badge($order) ?><?php if ($order['paid_at']): ?><span class="text-xs font-semibold text-forest inline-flex items-center gap-1"><?= icon('check', 'w-3.5 h-3.5') ?> Payée le <?= e(date('d/m à H:i', strtotime((string) $order['paid_at']))) ?></span><?php else: ?><span class="text-xs text-muted">Non payée</span><?php endif; ?></div>
+            <div class="flex items-center gap-3 flex-wrap"><?= status_badge((string) $order['status'], $isPickup) ?><?= order_pickup_badge($order) ?><?= order_channel_badge($order) ?><?php if ($order['paid_at']): ?><span class="text-xs font-semibold text-forest inline-flex items-center gap-1"><?= icon('check', 'w-3.5 h-3.5') ?> Payée le <?= e(date('d/m à H:i', strtotime((string) $order['paid_at']))) ?></span><?php else: ?><span class="text-xs text-muted">Non payée</span><?php endif; ?></div>
             <form method="post" class="flex gap-2"><?= csrf_field() ?><input type="hidden" name="ref" value="<?= e($order['reference']) ?>">
-              <select name="status" class="field !w-auto !h-10 text-sm"><?php foreach (ORDER_STATUSES as $k => [$l]): ?><option value="<?= $k ?>" <?= $order['status'] === $k ? 'selected' : '' ?>><?= e($l) ?></option><?php endforeach; ?></select>
+              <select name="status" class="field !w-auto !h-10 text-sm"><?php foreach (ORDER_STATUSES as $k => [$l]): ?><option value="<?= $k ?>" <?= $order['status'] === $k ? 'selected' : '' ?>><?= e($statusText($k)) ?></option><?php endforeach; ?></select>
               <button class="btn btn-primary btn-sm !h-10">Mettre à jour</button>
             </form>
           </div>
@@ -113,7 +123,7 @@ if ($order) {
             <ol class="mt-6 grid relative" style="grid-template-columns:repeat(<?= $stepCount ?>,minmax(0,1fr))">
               <div class="absolute top-4 h-0.5 bg-line" style="left:<?= $edge ?>%;right:<?= $edge ?>%"><div class="h-full bg-forest" style="width:<?= (int) round($lastDone / max(1, $stepCount - 1) * 100) ?>%"></div></div>
               <?php foreach ($steps as $i => $sk): $done = $stepDone[$i]; ?>
-                <li class="relative flex flex-col items-center text-center"><span class="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold <?= $done ? 'bg-forest text-white' : 'bg-white border-2 border-line text-muted' ?>"><?= $done ? icon('check', 'w-4 h-4') : $i + 1 ?></span><span class="mt-2 text-[11px] sm:text-xs <?= $done ? 'font-semibold' : 'text-muted' ?>"><?= e(ORDER_STATUSES[$sk][0]) ?></span></li>
+                <li class="relative flex flex-col items-center text-center"><span class="w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold <?= $done ? 'bg-forest text-white' : 'bg-white border-2 border-line text-muted' ?>"><?= $done ? icon('check', 'w-4 h-4') : $i + 1 ?></span><span class="mt-2 text-[11px] sm:text-xs <?= $done ? 'font-semibold' : 'text-muted' ?>"><?= e($statusText($sk)) ?></span></li>
               <?php endforeach; ?>
             </ol>
           <?php endif; ?>
@@ -142,7 +152,7 @@ if ($order) {
           </ul>
           <dl class="mt-4 pt-4 border-t border-line space-y-2 text-sm max-w-xs ml-auto">
             <div class="flex justify-between"><dt class="text-muted">Sous-total</dt><dd class="tabular-nums"><?= fcfa((int) $order['subtotal']) ?></dd></div>
-            <div class="flex justify-between"><dt class="text-muted">Livraison</dt><dd class="tabular-nums"><?= (int) $order['delivery_fee'] ? fcfa((int) $order['delivery_fee']) : 'Offerte' ?></dd></div>
+            <div class="flex justify-between"><dt class="text-muted"><?= $isPickup ? 'Retrait en boutique' : 'Livraison' ?></dt><dd class="tabular-nums"><?= $isPickup ? 'Gratuit' : ((int) $order['delivery_fee'] ? fcfa((int) $order['delivery_fee']) : 'Offerte') ?></dd></div>
             <div class="flex justify-between text-base font-bold pt-2 border-t border-line"><dt>Total</dt><dd class="tabular-nums"><?= fcfa((int) $order['total']) ?></dd></div>
           </dl>
         </section>
@@ -154,10 +164,10 @@ if ($order) {
           <p class="text-sm mt-1"><a href="tel:<?= e(preg_replace('/\s/', '', (string) $order['phone'])) ?>" class="hover:text-forest"><?= e($order['phone']) ?></a></p>
           <p class="text-xs text-muted mt-1"><?= (int) $history['n'] ?> commande<?= (int) $history['n'] > 1 ? 's' : '' ?> · <?= fcfa((int) $history['spent']) ?> au total</p>
           <div class="mt-4 pt-4 border-t border-line text-sm space-y-1">
-            <p class="flex gap-2"><?= icon('map-pin', 'w-4 h-4 text-forest shrink-0 mt-0.5') ?><span><?= e($order['zone_name'] ?? '') ?><br><span class="text-muted"><?= e($order['address']) ?></span></span></p>
+            <p class="flex gap-2"><?= icon('map-pin', 'w-4 h-4 text-forest shrink-0 mt-0.5') ?><span><?php if ($isPickup): ?><strong>Retrait en boutique</strong><br><span class="text-muted"><?= e(pickup_address()) ?></span><?php else: ?><?= e($order['zone_name'] ?? '') ?><br><span class="text-muted"><?= e($order['address']) ?></span><?php endif; ?></span></p>
             <?php if ($order['note']): ?><p class="flex gap-2 mt-2"><?= icon('edit', 'w-4 h-4 text-forest shrink-0 mt-0.5') ?><span class="text-muted"><?= e($order['note']) ?></span></p><?php endif; ?>
           </div>
-          <div class="mt-4 pt-4 border-t border-line text-sm"><p class="text-muted text-xs mb-1">Paiement</p><p class="font-medium"><?= e(payment_label((string) $order['payment_method'])) ?></p><?php if ($order['wave_transaction_id']): ?><p class="text-xs text-muted">Transaction <?= e($order['wave_transaction_id']) ?></p><?php endif; ?></div>
+          <div class="mt-4 pt-4 border-t border-line text-sm"><p class="text-muted text-xs mb-1">Paiement</p><p class="font-medium"><?= e(order_payment_label($order)) ?></p><?php if ($order['wave_transaction_id']): ?><p class="text-xs text-muted">Transaction <?= e($order['wave_transaction_id']) ?></p><?php endif; ?></div>
         </section>
         <?= card_open('Écrire au client', 'whatsapp') ?>
           <div class="space-y-2">
@@ -178,7 +188,9 @@ if ($order) {
 $status = (string) ($_GET['statut'] ?? '');
 $payment = in_array($_GET['paiement'] ?? '', ['attente', 'payee'], true) ? (string) $_GET['paiement'] : '';
 $q = trim((string) ($_GET['q'] ?? ''));
+$mode = in_array($_GET['mode'] ?? '', ['livraison', 'retrait'], true) ? (string) $_GET['mode'] : '';
 $where = ['1=1']; $params = [];
+if ($mode !== '') { $where[] = 'o.fulfillment=?'; $params[] = $mode; }
 if (isset(ORDER_STATUSES[$status])) { $where[] = 'o.status=?'; $params[] = $status; }
 if ($status === 'a_traiter') $where[] = "o.status IN ('nouvelle','payee','en_preparation')";
 if ($payment === 'attente') $where[] = "o.payment_method IN ('wave','orange','geniuspay','pay221') AND o.paid_at IS NULL AND o.status<>'annulee'";
@@ -202,7 +214,7 @@ foreach (ORDER_STATUSES as $k => [$l]) $tabs[$k] = [$l, $byStatus[$k] ?? 0];
 ?>
 <div class="flex gap-2 overflow-x-auto pb-2 mb-4 -mx-1 px-1">
   <?php foreach ($tabs as $k => [$l, $n]): ?>
-    <a href="commandes.php?<?= e(http_build_query(array_filter(['statut' => $k, 'paiement' => $payment, 'q' => $q]))) ?>" class="shrink-0 inline-flex items-center gap-2 h-10 px-4 rounded-full text-sm font-medium border transition <?= $status === $k ? 'bg-forest text-white border-forest' : 'bg-white border-line hover:border-ink' ?>"><?= e($l) ?><span class="text-xs <?= $status === $k ? 'text-white/70' : 'text-muted' ?>"><?= (int) $n ?></span></a>
+    <a href="commandes.php?<?= e(http_build_query(array_filter(['statut' => $k, 'paiement' => $payment, 'mode' => $mode, 'q' => $q]))) ?>" class="shrink-0 inline-flex items-center gap-2 h-10 px-4 rounded-full text-sm font-medium border transition <?= $status === $k ? 'bg-forest text-white border-forest' : 'bg-white border-line hover:border-ink' ?>"><?= e($l) ?><span class="text-xs <?= $status === $k ? 'text-white/70' : 'text-muted' ?>"><?= (int) $n ?></span></a>
   <?php endforeach; ?>
 </div>
 <?= card_open() ?>
@@ -213,6 +225,11 @@ foreach (ORDER_STATUSES as $k => [$l]) $tabs[$k] = [$l, $byStatus[$k] ?? 0];
       <option value="">Tous les paiements</option>
       <option value="attente" <?= $payment === 'attente' ? 'selected' : '' ?>>À vérifier · paiements en ligne (<?= $pendingOnlinePayments ?>)</option>
       <option value="payee" <?= $payment === 'payee' ? 'selected' : '' ?>>Paiements reçus</option>
+    </select>
+    <select name="mode" class="field sm:!w-auto">
+      <option value="">Livraison et retrait</option>
+      <option value="livraison" <?= $mode === 'livraison' ? 'selected' : '' ?>>Livraisons</option>
+      <option value="retrait" <?= $mode === 'retrait' ? 'selected' : '' ?>>Retraits en boutique</option>
     </select>
     <button class="btn btn-outline">Filtrer</button>
   </form>
@@ -226,18 +243,18 @@ foreach (ORDER_STATUSES as $k => [$l]) $tabs[$k] = [$l, $byStatus[$k] ?? 0];
           <?php foreach ($orders as $o): ?>
             <tr class="cursor-pointer" onclick="location.href='commandes.php?ref=<?= e(rawurlencode($o['reference'])) ?>'">
               <td class="!pl-5 sm:!pl-6 font-semibold whitespace-nowrap"><a href="commandes.php?ref=<?= e(rawurlencode($o['reference'])) ?>"><?= e($o['reference']) ?></a></td>
-              <td><span class="block whitespace-nowrap"><?= e($o['customer_name']) ?></span><span class="text-xs text-muted"><?= e($o['zone_name'] ?? '') ?></span></td>
+              <td><span class="block whitespace-nowrap"><?= e($o['customer_name']) ?></span><span class="text-xs text-muted"><?= order_is_pickup($o) ? 'Retrait en boutique' : e($o['zone_name'] ?? '') ?></span></td>
               <td class="text-muted whitespace-nowrap"><?= e(rel_date((string) $o['created_at'])) ?></td>
               <td class="text-muted"><?= (int) $o['items'] ?></td>
               <td class="font-semibold tabular-nums whitespace-nowrap"><?= fcfa((int) $o['total']) ?></td>
-              <td class="whitespace-nowrap text-xs"><?= e(payment_label((string) $o['payment_method'])) ?><br><span class="<?= $o['paid_at'] ? 'text-forest font-semibold' : 'text-muted' ?>"><?= $o['paid_at'] ? 'Payée' : 'En attente' ?></span></td>
-              <td class="!pr-5 sm:!pr-6"><div class="flex flex-col items-start gap-1"><?= status_badge((string) $o['status']) ?><?= order_channel_badge($o) ?></div></td>
+              <td class="whitespace-nowrap text-xs"><?= e(order_payment_label($o)) ?><br><span class="<?= $o['paid_at'] ? 'text-forest font-semibold' : 'text-muted' ?>"><?= $o['paid_at'] ? 'Payée' : 'En attente' ?></span></td>
+              <td class="!pr-5 sm:!pr-6"><div class="flex flex-col items-start gap-1"><?= status_badge((string) $o['status'], order_is_pickup($o)) ?><?= order_pickup_badge($o) ?><?= order_channel_badge($o) ?></div></td>
             </tr>
           <?php endforeach; ?>
         </tbody>
       </table>
     </div>
-    <?php if ($pages > 1): ?><div class="mt-5 flex justify-center gap-1.5"><?php for ($i = 1; $i <= $pages; $i++): ?><a href="commandes.php?<?= e(http_build_query(array_filter(['statut' => $status, 'paiement' => $payment, 'q' => $q, 'page' => $i]))) ?>" class="w-9 h-9 rounded-lg flex items-center justify-center text-sm font-semibold <?= $i === $page ? 'bg-forest text-white' : 'border border-line hover:border-ink' ?>"><?= $i ?></a><?php endfor; ?></div><?php endif; ?>
+    <?php if ($pages > 1): ?><div class="mt-5 flex justify-center gap-1.5"><?php for ($i = 1; $i <= $pages; $i++): ?><a href="commandes.php?<?= e(http_build_query(array_filter(['statut' => $status, 'paiement' => $payment, 'mode' => $mode, 'q' => $q, 'page' => $i]))) ?>" class="w-9 h-9 rounded-lg flex items-center justify-center text-sm font-semibold <?= $i === $page ? 'bg-forest text-white' : 'border border-line hover:border-ink' ?>"><?= $i ?></a><?php endfor; ?></div><?php endif; ?>
   <?php endif; ?>
 </section>
 <?php require __DIR__ . '/layout-end.php'; ?>

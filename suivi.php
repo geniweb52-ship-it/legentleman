@@ -48,6 +48,8 @@ require __DIR__ . '/includes/header.php';
     $cancelled = $order['status'] === 'annulee';
     $paid = order_is_paid($order);
     $isCashOnDelivery = $order['payment_method'] === 'delivery';
+    $isPickup = order_is_pickup($order);
+    if ($isPickup) $steps = array_merge($steps, ['expediee' => 'Prête en boutique', 'livree' => 'Retirée']);
     // Paiement à la livraison : pas d'étape « Paiement confirmé » avant l'expédition, le client paie en recevant.
     $visibleSteps = $isCashOnDelivery ? array_diff_key($steps, ['payee' => true]) : $steps;
     $statusRank = array_search($order['status'], array_keys($steps), true);
@@ -78,12 +80,12 @@ require __DIR__ . '/includes/header.php';
           <?php $i++; endforeach; ?>
         </ol>
         <?php
-          $paymentState = $paid ? 'Paiement reçu' : ($order['payment_method'] === 'delivery' ? 'À régler à la livraison' : 'En attente de paiement');
+          $paymentState = $paid ? 'Paiement reçu' : ($order['payment_method'] === 'delivery' ? ($isPickup ? 'À régler en boutique au retrait' : 'À régler à la livraison') : 'En attente de paiement');
         ?>
         <div class="mt-8 rounded-xl border <?= $paid ? 'border-forest/30 bg-forest/5' : 'border-line bg-cream/60' ?> p-4 sm:p-5">
           <div class="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <p class="text-sm text-muted">Paiement · <?= e(payment_label((string) $order['payment_method'])) ?></p>
+              <p class="text-sm text-muted">Paiement · <?= e(order_payment_label($order)) ?></p>
               <p class="mt-1 font-semibold <?= $paid ? 'text-forest' : 'text-ink' ?>"><?= e($paymentState) ?></p>
               <?php if ($paid && $order['paid_at']): ?>
                 <p class="mt-1 text-xs text-muted">Confirmé le <?= e(date('d/m/Y à H:i', strtotime((string) $order['paid_at']))) ?></p>
@@ -95,7 +97,7 @@ require __DIR__ . '/includes/header.php';
               <?php elseif ($order['payment_method'] === 'orange'): ?>
                 <p class="mt-1 text-sm text-muted"><?= $order['status'] === 'nouvelle' ? 'Nous vous enverrons les instructions Orange Money sur WhatsApp.' : 'Suivez les instructions Orange Money que nous vous avons transmises sur WhatsApp.' ?> Après paiement, envoyez une capture du reçu.</p>
               <?php else: ?>
-                <p class="mt-1 text-sm text-muted">Le montant sera à régler au livreur à la réception.</p>
+                <p class="mt-1 text-sm text-muted"><?= $isPickup ? 'Le montant sera à régler en boutique au moment du retrait.' : 'Le montant sera à régler au livreur à la réception.' ?></p>
               <?php endif; ?>
             </div>
             <p class="font-bold tabular-nums"><?= money((int) $order['total']) ?></p>
@@ -104,6 +106,9 @@ require __DIR__ . '/includes/header.php';
             <a href="<?= e(whatsapp_url(order_whatsapp_message($order, $items))) ?>" target="_blank" rel="noopener" class="btn btn-outline mt-4 !min-h-11"><?= icon('whatsapp', 'w-5 h-5 text-[#1DA851]') ?> Envoyer ma commande sur WhatsApp</a>
           <?php endif; ?>
         </div>
+        <?php if ($isPickup): ?>
+          <p class="mt-4 rounded-xl border border-forest/25 bg-forest/5 p-4 text-sm flex gap-3"><span class="text-forest shrink-0"><?= icon('map-pin', 'w-5 h-5') ?></span><span><strong class="text-forest"><?= $order['status'] === 'expediee' ? 'Votre commande vous attend en boutique' : ($order['status'] === 'livree' ? 'Commande retirée en boutique' : 'Retrait en boutique') ?></strong><br><?= e(pickup_address()) ?><?= pickup_hours() !== '' ? ' · ' . e(pickup_hours()) : '' ?></span></p>
+        <?php endif; ?>
       <?php endif; ?>
 
       <ul class="mt-10 pt-6 border-t border-line space-y-2 text-sm">
@@ -123,7 +128,11 @@ require __DIR__ . '/includes/header.php';
             <span class="tabular-nums"><?= money((int) $it['price'] * (int) $it['quantity']) ?></span>
           </li>
         <?php endforeach; ?>
-        <li class="flex justify-between gap-4 text-muted"><span>Livraison · <?= e($order['zone_name'] ?? '') ?></span><span class="tabular-nums"><?= (int) $order['delivery_fee'] ? money((int) $order['delivery_fee']) : 'Offerte' ?></span></li>
+        <?php if ($isPickup): ?>
+          <li class="flex justify-between gap-4 text-muted"><span>Retrait en boutique</span><span class="tabular-nums">Gratuit</span></li>
+        <?php else: ?>
+          <li class="flex justify-between gap-4 text-muted"><span>Livraison · <?= e($order['zone_name'] ?? '') ?></span><span class="tabular-nums"><?= (int) $order['delivery_fee'] ? money((int) $order['delivery_fee']) : 'Offerte' ?></span></li>
+        <?php endif; ?>
       </ul>
       <a href="<?= e(whatsapp_url('Bonjour, je souhaite des nouvelles de ma commande ' . $order['reference'] . '.')) ?>" target="_blank" rel="noopener" class="btn btn-outline mt-8"><?= icon('whatsapp', 'w-5 h-5 text-[#1DA851]') ?> Une question sur cette commande ?</a>
     </div>

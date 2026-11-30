@@ -520,13 +520,31 @@
     const zone = $('[data-zone]', checkout);
     const subtotal = Number(checkout.dataset.subtotal);
     const free = subtotal >= Number(checkout.dataset.free);
+    const isPickup = () => { const r = $('[data-fulfillment]:checked', checkout); return !!r && r.value === 'retrait'; };
     const update = () => {
+      const pickup = isPickup();
+      // Retrait en boutique : pas de zone ni d'adresse, pas de frais, « Payer en boutique ».
+      checkout.querySelectorAll('[data-delivery-field]').forEach((field) => {
+        field.classList.toggle('hidden', pickup);
+        const input = $('input, select', field);
+        input.disabled = pickup;
+        input.required = !pickup;
+      });
+      const info = $('[data-pickup-info]', checkout);
+      if (info) info.classList.toggle('hidden', !pickup);
+      const receipt = $('[data-receipt-option]', checkout);
+      if (receipt) {
+        const [label, hint] = JSON.parse(receipt.dataset.texts)[pickup ? 'retrait' : 'livraison'];
+        $('[data-receipt-label]', receipt).textContent = label;
+        $('[data-receipt-hint]', receipt).textContent = hint;
+      }
       const opt = zone.selectedOptions[0];
-      const fee = free || !opt || !opt.dataset.fee ? 0 : Number(opt.dataset.fee);
-      $('[data-fee-label]', checkout).innerHTML = free ? '<span class="text-forest font-semibold">Offerte</span>' : (opt && opt.value ? formatMoney(fee) : 'Choisissez une zone');
+      const fee = pickup || free || !opt || !opt.dataset.fee ? 0 : Number(opt.dataset.fee);
+      $('[data-fee-label]', checkout).innerHTML = pickup ? '<span class="text-forest font-semibold">Retrait en boutique</span>' : free ? '<span class="text-forest font-semibold">Offerte</span>' : (opt && opt.value ? formatMoney(fee) : 'Choisissez une zone');
       $('[data-total-label]', checkout).textContent = formatMoney(subtotal + fee);
     };
     zone.addEventListener('change', update);
+    checkout.querySelectorAll('[data-fulfillment]').forEach((radio) => radio.addEventListener('change', update));
     update();
     checkout.addEventListener('submit', () => {
       const btn = $('button:not([type=button])', checkout);

@@ -24,7 +24,7 @@ ob_start(); ?>
   <p>Deux modes de paiement sont proposés :</p>
   <ul>
     <li><strong>Paiement en ligne</strong> : au moment de la commande, le client est dirigé vers la page de paiement sécurisée de notre prestataire 221 Pay, où il règle par Wave ou Orange Money. Les informations de paiement (numéro, code secret ou code de validation Wave ou Orange Money) sont saisies uniquement chez le prestataire ou l’opérateur : elles ne transitent jamais par notre site et ne sont jamais conservées par <?= e(SHOP_NAME) ?>. La commande est confirmée automatiquement dès que le prestataire nous notifie le paiement.</li>
-    <li><strong>Paiement à la livraison</strong> : le montant exact est réglé en espèces au livreur, à la réception du colis.</li>
+    <li><strong>Paiement à la livraison</strong> : le montant exact est réglé en espèces au livreur, à la réception du colis<?= pickup_enabled() ? ' ; pour un retrait en boutique, il est réglé sur place au moment du retrait' : '' ?>.</li>
   </ul>
   <p>Si le paiement en ligne n’aboutit pas, la commande est conservée et le client peut réessayer depuis la page de confirmation ou la page « Suivre ma commande ». Une commande payable en ligne et restée impayée 48 heures après sa création peut être annulée et les articles remis en vente.</p>
 <?php else: ?>
@@ -34,6 +34,9 @@ ob_start(); ?>
 
 <h2>6. Livraison</h2>
 <p>Nous livrons à Dakar et dans les régions du Sénégal. Délais indicatifs : 24 à 48 h à Dakar et en banlieue, 2 à 4 jours ouvrés dans les régions ; pour les articles sur commande, à partir de la date où ils sont prêts. Nous contactons le client par téléphone ou WhatsApp avant chaque livraison. Le détail des zones et des tarifs figure sur la page <a href="<?= e(url('livraison.php')) ?>">Livraison & échanges</a>.</p>
+<?php if (pickup_enabled()): ?>
+<p>Le client peut aussi choisir le <strong>retrait en boutique</strong>, sans frais, à l’adresse <?= e(pickup_address()) ?>. Il est prévenu sur WhatsApp dès que sa commande est prête et la récupère sur présentation de sa référence.</p>
+<?php endif; ?>
 <p>Si le client est injoignable ou absent à plusieurs reprises, ou refuse un colis conforme, la commande peut être annulée ; les frais de livraison déjà engagés peuvent alors être retenus.</p>
 
 <h2>7. Annulation</h2>

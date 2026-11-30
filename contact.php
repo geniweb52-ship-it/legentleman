@@ -28,6 +28,7 @@ ob_start(); ?>
 <div class="divide-y divide-line border-y border-line">
   <?php foreach ([
     ['Quels sont les délais de livraison ?', '24 à 48 h à Dakar, 2 à 4 jours ouvrés dans les régions.'],
+    ...(pickup_enabled() ? [['Puis-je retirer ma commande en boutique ?', 'Oui, gratuitement : choisissez « Retrait en boutique » à la commande. ' . (online_payment_enabled() ? 'Payez en ligne à l’avance ou sur place, puis récupérez-la' : 'Vous réglez sur place et la récupérez') . ' à ' . pickup_place_text() . ' dès que nous vous prévenons.']] : []),
     ['Comment payer ma commande ?', online_payment_enabled() ? 'En ligne au moment de la commande (Wave ou Orange Money, paiement sécurisé 221 Pay), ou en espèces à la livraison.' : 'Par Wave, Orange Money ou en espèces à la livraison.'],
     ['Puis-je échanger un article ?', "Oui, sous 7 jours si la taille ne convient pas, article non porté et dans son état d'origine."],
     ['Comment suivre ma commande ?', 'Rendez-vous sur la page « Suivre ma commande » avec votre référence et votre numéro.'],
