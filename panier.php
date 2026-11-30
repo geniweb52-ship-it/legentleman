@@ -266,7 +266,7 @@ require __DIR__ . '/includes/header.php';
         <span class="relative block">
           <select name="payment_method" class="field appearance-none pr-10">
             <?php foreach (array_reverse(checkout_payment_options()) as [$value, $label, $hint]): ?>
-              <option value="<?= e($value) ?>"><?= e($label) ?><?= $value === 'geniuspay' ? ' (' . e($hint) . ')' : '' ?></option>
+              <option value="<?= e($value) ?>"><?= e($label) ?><?= $value === ONLINE_PAYMENT_METHOD ? ' (' . e($hint) . ')' : '' ?></option>
             <?php endforeach; ?>
           </select>
           <span class="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none"><?= icon('chevron-down', 'w-4 h-4') ?></span>

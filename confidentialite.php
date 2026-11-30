@@ -11,7 +11,7 @@ ob_start(); ?>
 <p>Lors d’une commande : prénom, nom, numéro de téléphone, zone et adresse de livraison, instructions éventuelles, articles commandés et mode de paiement. Ces informations servent uniquement à traiter, faire payer, préparer et livrer votre commande, à établir la facture et à vous contacter à son sujet. Elles ne sont jamais revendues ni utilisées pour de la publicité sans votre accord.</p>
 
 <h2>Paiement en ligne</h2>
-<p>Si vous payez en ligne, nous transmettons à notre prestataire de paiement GeniusPay les informations nécessaires au paiement : référence et montant de la commande, nom et numéro de téléphone. Vous saisissez vos coordonnées de paiement (carte bancaire, compte Wave ou Orange Money, codes de validation) directement sur la page du prestataire ou de l’opérateur : elles ne passent jamais par notre site et nous n’y avons pas accès. Nous recevons seulement la confirmation du paiement et sa référence de transaction.</p>
+<p>Si vous payez en ligne, nous transmettons à notre prestataire de paiement 221 Pay les informations nécessaires au paiement : référence et montant de la commande, nom et numéro de téléphone. Vous saisissez vos informations de paiement (numéro Wave ou Orange Money, codes de validation) directement sur la page du prestataire ou de l’opérateur : elles ne passent jamais par notre site et nous n’y avons pas accès. Nous recevons seulement la confirmation du paiement et sa référence de transaction.</p>
 
 <h2>WhatsApp et livraison</h2>
 <p>Si vous nous écrivez ou commandez via WhatsApp, vos échanges sont soumis aux conditions de WhatsApp. Pour la livraison, votre nom, votre téléphone et votre adresse sont communiqués au livreur, uniquement pour vous remettre le colis.</p>

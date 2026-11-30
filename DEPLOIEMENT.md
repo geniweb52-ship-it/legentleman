@@ -161,23 +161,26 @@ curl -s https://legentleman.shop/sitemap.xml | head -4 # XML <urlset>, adresses 
 Le titre, la description, l'icône (48/96/192 px), les données structurées (boutique, produits avec prix en FCFA)
 et les balises de partage (WhatsApp, Facebook) sont déjà en place dans le code.
 
-## Paiement en ligne GeniusPay
+## Paiement en ligne 221 Pay (Wave, Orange Money)
 
-1. Tableau de bord GeniusPay ([pay.genius.ci](https://pay.genius.ci)) → **API** : copier la clé publique (`pk_…`)
-   et la clé secrète (`sk_…`). Commencer avec les clés **sandbox** (aucun débit réel), puis passer aux clés **live**.
-2. Tableau de bord GeniusPay → **Webhooks** : créer un webhook vers `https://legentleman.shop/geniuspay-webhook.php`
-   avec l'événement `payment.success`, et copier le secret `whsec_…` (affiché une seule fois).
+1. Espace 221 Pay ([221.orvlabs.com/pay](https://221.orvlabs.com/pay)) → **Développeurs → Clés API** : créer une clé
+   avec le droit **payments** et la copier (affichée une seule fois). Commencer avec une clé de **test**
+   (`sk_221_pay_test_…`, aucun débit réel), puis, après la vérification d'identité demandée par 221 Pay et
+   l'activation du mode live, une clé **live** (`sk_221_pay_live_…`).
+2. Espace 221 Pay → **Développeurs → Webhooks** : ajouter `https://legentleman.shop/pay221-webhook.php`
+   avec l'événement `payment.succeeded`, et copier le secret `whsec_…`.
 3. Sur le serveur, renseigner dans `/opt/legentleman/app/config.php` (modèle dans `config.example.php`) :
 
    ```php
-   const GENIUSPAY_PUBLIC_KEY = 'pk_live_…';
-   const GENIUSPAY_SECRET_KEY = 'sk_live_…';
-   const GENIUSPAY_WEBHOOK_SECRET = 'whsec_live_…';
-   const GENIUSPAY_API_URL = 'https://pay.genius.ci/api/v1/merchant';
+   const PAY221_API_KEY = 'sk_221_pay_live_…';
+   const PAY221_WEBHOOK_SECRET = 'whsec_…';
+   const PAY221_API_URL = 'https://apps.orvlabs.com';
    ```
 
-4. Admin → **Paramètres** : les lignes GeniusPay doivent être vertes (« clés de TEST » tant que les clés sandbox sont en place).
+   puis vérifier : `docker compose exec web php -l config.php`.
+4. Admin → **Paramètres** : les lignes 221 Pay doivent être vertes (« clé de TEST » tant que la clé de test est en place).
 
-L'option « Payer en ligne maintenant » apparaît alors à la commande. La base est mise à jour toute seule à la première
-commande GeniusPay (sinon : `sql/migration-2026-11-geniuspay.sql`). Sans webhook, le paiement est quand même confirmé
-quand le client revient sur le site ou ouvre son suivi, et quand la commande est ouverte dans l'admin.
+L'option « Payer en ligne » apparaît alors à la commande : le site crée un lien de paiement 221 Pay au montant exact,
+le client y choisit Wave ou Orange Money, puis revient sur sa page de confirmation. La base est mise à jour toute seule
+à la première commande payée en ligne (sinon : `sql/migration-2026-11-221pay.sql`). Sans webhook, le paiement est quand
+même confirmé quand le client revient sur le site, ouvre son suivi ou sa facture, et quand la commande est ouverte dans l'admin.

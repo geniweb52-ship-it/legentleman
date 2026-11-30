@@ -12,8 +12,8 @@ ob_start(); ?>
 <h2>Délais</h2>
 <ul><li>Dakar et banlieue : 24 à 48 h.</li><li>Régions : 2 à 4 jours ouvrés.</li><li>Nous vous appelons ou vous écrivons sur WhatsApp avant chaque livraison.</li></ul>
 <h2>Paiement</h2>
-<?php if (geniuspay_enabled()): ?>
-  <p>Payez en ligne au moment de la commande (Wave, Orange Money ou carte bancaire, sur la page sécurisée de notre prestataire GeniusPay), ou en espèces au livreur à la réception : préparez si possible le montant exact.</p>
+<?php if (online_payment_enabled()): ?>
+  <p>Payez en ligne au moment de la commande (Wave ou Orange Money, sur la page sécurisée de notre prestataire 221 Pay), ou en espèces au livreur à la réception : préparez si possible le montant exact.</p>
 <?php else: ?>
   <p>Payez par Wave, Orange Money ou en espèces au livreur à la réception : préparez si possible le montant exact.</p>
 <?php endif; ?>

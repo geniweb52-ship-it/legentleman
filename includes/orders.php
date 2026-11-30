@@ -108,18 +108,24 @@ function order_channel_badge(array $order): string
 
 function payment_label(string $method): string
 {
-    return ['wave' => 'Wave', 'orange' => 'Orange Money', 'geniuspay' => 'Paiement en ligne (GeniusPay)', 'delivery' => 'Espèces à la livraison'][$method] ?? $method;
+    return [
+        'wave' => 'Wave',
+        'orange' => 'Orange Money',
+        'pay221' => 'Paiement en ligne (Wave / Orange Money)',
+        'geniuspay' => 'Paiement en ligne (GeniusPay)', // anciennes commandes
+        'delivery' => 'Espèces à la livraison',
+    ][$method] ?? $method;
 }
 
 /**
  * Modes de paiement proposés au client : [valeur, libellé, précision, couleur].
- * GeniusPay actif : « Payer en ligne » ou « Payer à la livraison ». Sinon : Wave, Orange Money (via WhatsApp) ou livraison.
+ * Paiement en ligne actif : « Payer en ligne » ou « Payer à la livraison ». Sinon : Wave, Orange Money (via WhatsApp) ou livraison.
  */
 function checkout_payment_options(): array
 {
     $delivery = ['delivery', 'Payer à la livraison', 'Espèces à la réception', '#2E4A36'];
-    if (geniuspay_enabled()) {
-        return [['geniuspay', 'Payer en ligne', 'Wave, Orange Money ou carte bancaire', '#C8A15A'], $delivery];
+    if (online_payment_enabled()) {
+        return [[ONLINE_PAYMENT_METHOD, 'Payer en ligne', 'Wave ou Orange Money, paiement sécurisé', '#C8A15A'], $delivery];
     }
     return [
         ['wave', 'Wave', 'Lien envoyé sur WhatsApp après envoi de la commande', '#1DC3F2'],
@@ -128,15 +134,21 @@ function checkout_payment_options(): array
     ];
 }
 
-/** Modes de paiement réglés à distance (à vérifier tant qu'ils ne sont pas payés). */
-const ONLINE_PAYMENT_METHODS = ['wave', 'orange', 'geniuspay'];
+/** Valeur enregistrée pour une commande payée en ligne (prestataire actuel : 221 Pay). */
+const ONLINE_PAYMENT_METHOD = 'pay221';
 
-/** Revérifie le paiement auprès du prestataire (Wave ou GeniusPay) et renvoie la commande à jour. */
+/** Lien (à partager) qui envoie le client sur la page de paiement en ligne de sa commande. */
+function online_pay_link(string $reference): string
+{
+    return site_url('payer.php?ref=' . rawurlencode($reference) . '&t=' . order_token($reference));
+}
+
+/** Revérifie le paiement auprès du prestataire (Wave ou 221 Pay) et renvoie la commande à jour. */
 function order_sync_payment(PDO $pdo, array $order): array
 {
     return match ($order['payment_method']) {
         'wave' => wave_sync_order($pdo, $order),
-        'geniuspay' => geniuspay_sync_order($pdo, $order),
+        'pay221' => pay221_sync_order($pdo, $order),
         default => $order,
     };
 }
@@ -187,7 +199,7 @@ function order_whatsapp_message(array $order, array $items): string
     $paymentMethod = (string) $order['payment_method'];
     $lines[] = '💳 Paiement : ' . payment_label($paymentMethod) . (order_is_paid($order) ? ' — PAYÉ ✅' . ($order['wave_transaction_id'] ? ' (transaction ' . $order['wave_transaction_id'] . ')' : '') : ' — en attente');
     if (!order_is_paid($order)) {
-        if ($paymentMethod === 'geniuspay') $lines[] = 'Je règle en ligne (Wave, Orange Money ou carte) : ' . geniuspay_pay_link((string) $order['reference']);
+        if ($paymentMethod === ONLINE_PAYMENT_METHOD) $lines[] = 'Je règle en ligne (Wave ou Orange Money) : ' . online_pay_link((string) $order['reference']);
         elseif ($paymentMethod === 'wave') $lines[] = 'Merci de m’envoyer le lien de paiement Wave. Après le règlement, je vous transmettrai une capture du reçu.';
         elseif ($paymentMethod === 'orange') $lines[] = 'Merci de m’envoyer les instructions de paiement Orange Money. Après le règlement, je vous transmettrai une capture du reçu.';
         else $lines[] = 'Je réglerai le montant au livreur à la réception.';
@@ -266,117 +278,131 @@ function wave_sync_order(PDO $pdo, array $order): array
     return $order;
 }
 
-/* ----------------------------------------------------------- GeniusPay */
+/* ------------------------------------------------------------- 221 Pay */
+/*
+ * Paiement en ligne Wave / Orange Money via 221 Pay (https://221.orvlabs.com/pay).
+ * Pour chaque commande on crée un lien de paiement au montant exact ; le client y choisit Wave ou
+ * Orange Money. 221 Pay rattache chaque paiement au lien (merchant_reference « link:<id du lien>:… »).
+ */
 
-/** Clés de test (pk_sandbox_…) : aucun argent réel n'est débité. */
-function geniuspay_is_sandbox(): bool
+/** Clés de test (sk_221_pay_test_…) : aucun argent réel n'est débité. */
+function pay221_is_test(): bool
 {
-    return str_contains(geniuspay_config('GENIUSPAY_PUBLIC_KEY'), '_sandbox_');
+    return str_contains(payment_config('PAY221_API_KEY'), '_test_');
 }
 
-/** Lien (à partager) qui envoie le client sur la page de paiement GeniusPay de sa commande. */
-function geniuspay_pay_link(string $reference): string
-{
-    return site_url('geniuspay-pay.php?ref=' . rawurlencode($reference) . '&t=' . order_token($reference));
-}
-
-/** Ajoute « geniuspay » aux modes de paiement et la colonne de référence GeniusPay aux bases existantes. */
-function orders_geniuspay_ensure(PDO $pdo): void
+/** Ajoute « pay221 » aux modes de paiement et la colonne du lien 221 Pay aux bases existantes. */
+function orders_pay221_ensure(PDO $pdo): void
 {
     static $done = false;
     if ($done) return;
     $done = true;
     $column = $pdo->query("SHOW COLUMNS FROM orders LIKE 'payment_method'")->fetch();
-    if ($column && !str_contains((string) $column['Type'], 'geniuspay')) {
-        $pdo->exec("ALTER TABLE orders MODIFY payment_method ENUM('wave','orange','geniuspay','delivery') NOT NULL");
+    if ($column && !str_contains((string) $column['Type'], "'pay221'")) {
+        $values = str_contains((string) $column['Type'], "'geniuspay'") ? "'wave','orange','geniuspay','pay221','delivery'" : "'wave','orange','pay221','delivery'";
+        $pdo->exec("ALTER TABLE orders MODIFY payment_method ENUM($values) NOT NULL");
     }
-    if (!$pdo->query("SHOW COLUMNS FROM orders LIKE 'geniuspay_reference'")->fetch()) {
-        $pdo->exec('ALTER TABLE orders ADD COLUMN geniuspay_reference VARCHAR(40) NULL AFTER wave_transaction_id');
+    if (!$pdo->query("SHOW COLUMNS FROM orders LIKE 'pay221_link_id'")->fetch()) {
+        $pdo->exec('ALTER TABLE orders ADD COLUMN pay221_link_id VARCHAR(64) NULL AFTER wave_transaction_id, ADD INDEX idx_orders_pay221_link (pay221_link_id)');
     }
 }
 
-/** Appel à l'API marchand GeniusPay. Renvoie [code HTTP, réponse décodée]. */
-function geniuspay_request(string $method, string $path, ?array $body = null): array
+/** Appel à l'API 221 Pay. Renvoie [code HTTP, réponse décodée]. */
+function pay221_request(string $method, string $path, ?array $body = null): array
 {
-    $base = geniuspay_config('GENIUSPAY_API_URL') ?: 'https://pay.genius.ci/api/v1/merchant';
+    $base = payment_config('PAY221_API_URL') ?: 'https://apps.orvlabs.com';
     $ch = curl_init(rtrim($base, '/') . $path);
     $options = [
         CURLOPT_CUSTOMREQUEST => $method,
         CURLOPT_RETURNTRANSFER => true,
         CURLOPT_TIMEOUT => 25,
         CURLOPT_HTTPHEADER => [
-            'X-API-Key: ' . geniuspay_config('GENIUSPAY_PUBLIC_KEY'),
-            'X-API-Secret: ' . geniuspay_config('GENIUSPAY_SECRET_KEY'),
+            'Authorization: Bearer ' . payment_config('PAY221_API_KEY'),
             'Content-Type: application/json',
             'Accept: application/json',
+            'Accept-Language: fr',
         ],
     ];
     if ($body !== null) $options[CURLOPT_POSTFIELDS] = json_encode($body, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     curl_setopt_array($ch, $options);
     $raw = curl_exec($ch);
     $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
-    if ($raw === false) error_log('GeniusPay: ' . curl_error($ch));
+    if ($raw === false) error_log('221 Pay : ' . curl_error($ch));
     return [$code, is_string($raw) ? (json_decode($raw, true) ?: []) : []];
 }
 
-/** Numéro au format international (+221…) attendu par GeniusPay. */
-function geniuspay_phone(string $phone): string
-{
-    $digits = preg_replace('/\D/', '', $phone);
-    if (str_starts_with($digits, '00')) $digits = substr($digits, 2);
-    if (strlen($digits) === 9) $digits = '221' . $digits;
-    return '+' . $digits;
-}
-
 /**
- * Crée un paiement GeniusPay pour la commande et renvoie l'adresse de la page de paiement
- * (le client y choisit Wave, Orange Money, carte…), ou null en cas d'échec.
+ * Adresse de la page de paiement 221 Pay de la commande (lien réutilisé s'il est encore actif
+ * et au bon montant, sinon nouveau lien valable 24 h), ou null en cas d'échec.
  */
-function geniuspay_checkout_url(PDO $pdo, array $order): ?string
+function pay221_checkout_url(PDO $pdo, array $order): ?string
 {
-    if (!geniuspay_enabled()) return null;
-    orders_geniuspay_ensure($pdo);
+    if (!online_payment_enabled()) return null;
+    orders_pay221_ensure($pdo);
     $reference = (string) $order['reference'];
-    [$code, $response] = geniuspay_request('POST', '/payments', [
-        'amount' => (int) $order['total'],
-        'currency' => 'XOF',
-        'description' => mb_substr(SHOP_NAME . ' — commande ' . $reference, 0, 500),
-        'customer' => array_filter([
-            'name' => (string) $order['customer_name'],
-            'phone' => geniuspay_phone((string) $order['phone']),
-            'country' => 'SN',
-        ]),
-        'success_url' => order_page_url($reference, ['gp' => 'success']),
-        'error_url' => order_page_url($reference, ['gp' => 'error']),
-        'metadata' => ['order_reference' => $reference],
-    ]);
-    $data = $response['data'] ?? [];
-    $url = (string) ($data['checkout_url'] ?? $data['payment_url'] ?? '');
-    if ($code >= 200 && $code < 300 && $url !== '') {
-        $pdo->prepare('UPDATE orders SET geniuspay_reference=? WHERE id=?')->execute([$data['reference'] ?? null, (int) $order['id']]);
-        return $url;
+    $amount = (string) (int) $order['total'];
+
+    if (!empty($order['pay221_link_id'])) {
+        [$code, $link] = pay221_request('GET', '/v1/payment-links/' . rawurlencode((string) $order['pay221_link_id']));
+        if ($code === 200 && ($link['status'] ?? '') === 'active' && (string) ($link['amount'] ?? '') === $amount && !empty($link['link_to_pay'])) {
+            return (string) $link['link_to_pay'];
+        }
     }
-    error_log('GeniusPay paiement ' . $reference . ' : HTTP ' . $code . ' ' . json_encode($response));
+
+    $body = [
+        'amount' => $amount,
+        'description' => mb_substr(SHOP_NAME . ' - commande ' . $reference, 0, 80),
+        'expiry' => gmdate('Y-m-d\TH:i:s\Z', time() + 86400),
+    ];
+    // 221 Pay n'accepte qu'une adresse de retour en https : en local (http://localhost), le client revient à la main.
+    $returnUrl = order_page_url($reference, ['p221' => 'retour']);
+    if (str_starts_with($returnUrl, 'https://')) $body['return_url'] = $returnUrl;
+    [$code, $link] = pay221_request('POST', '/v1/payment-links', $body);
+    if ($code >= 200 && $code < 300 && !empty($link['id']) && !empty($link['link_to_pay'])) {
+        $pdo->prepare('UPDATE orders SET pay221_link_id=? WHERE id=?')->execute([(string) $link['id'], (int) $order['id']]);
+        return (string) $link['link_to_pay'];
+    }
+    error_log('221 Pay lien ' . $reference . ' : HTTP ' . $code . ' ' . json_encode($link));
     return null;
 }
 
-/** Vérifie auprès de GeniusPay si le paiement de la commande est terminé ; met la commande à jour. */
-function geniuspay_sync_order(PDO $pdo, array $order): array
+/** Identifiant du lien 221 Pay d'un paiement (merchant_reference « link:<id>:<tentative> »), ou ''. */
+function pay221_payment_link_id(array $payment): string
 {
-    if (order_is_paid($order) || empty($order['geniuspay_reference']) || !geniuspay_enabled()) return $order;
-    [$code, $response] = geniuspay_request('GET', '/payments/' . rawurlencode((string) $order['geniuspay_reference']));
-    $payment = $response['data'] ?? [];
-    if ($code === 200 && geniuspay_payment_settles($payment, $order)) {
-        mark_order_paid($pdo, (int) $order['id'], (string) $payment['reference']);
-        return find_order($pdo, (string) $order['reference']) ?? $order;
-    }
-    return $order;
+    $parts = explode(':', (string) ($payment['merchant_reference'] ?? ''));
+    return count($parts) >= 2 && $parts[0] === 'link' ? $parts[1] : '';
 }
 
-/** Le paiement GeniusPay est terminé, au bon montant et en francs CFA. */
-function geniuspay_payment_settles(array $payment, array $order): bool
+/** Le paiement 221 Pay est confirmé, en francs CFA et au moins du montant de la commande. */
+function pay221_payment_settles(array $payment, array $order): bool
 {
-    return ($payment['status'] ?? '') === 'completed'
+    return ($payment['status'] ?? '') === 'confirmed'
         && strtoupper((string) ($payment['currency'] ?? 'XOF')) === 'XOF'
-        && (int) round((float) ($payment['amount'] ?? 0)) >= (int) $order['total'];
+        && (int) ($payment['amount'] ?? 0) >= (int) $order['total'];
+}
+
+/** Commande payée : on l'enregistre et on désactive le lien pour éviter un second paiement. */
+function pay221_mark_paid(PDO $pdo, array $order, array $payment): void
+{
+    mark_order_paid($pdo, (int) $order['id'], (string) ($payment['id'] ?? '') ?: null);
+    if (!empty($order['pay221_link_id'])) {
+        pay221_request('POST', '/v1/payment-links/' . rawurlencode((string) $order['pay221_link_id']) . '/status', ['status' => 'inactive']);
+    }
+}
+
+/** Cherche auprès de 221 Pay un paiement confirmé sur le lien de la commande ; met la commande à jour. */
+function pay221_sync_order(PDO $pdo, array $order): array
+{
+    if (order_is_paid($order) || empty($order['pay221_link_id']) || !online_payment_enabled()) return $order;
+    $linkId = (string) $order['pay221_link_id'];
+    [$code, $response] = pay221_request('GET', '/v1/payments?' . http_build_query(['status' => 'confirmed', 'limit' => 5, 'q' => 'link:' . $linkId . ':']));
+    if ($code !== 200) return $order;
+    $payments = array_is_list($response) ? $response : ($response['data'] ?? $response['items'] ?? $response['payments'] ?? []);
+    foreach ((array) $payments as $payment) {
+        if (is_array($payment) && pay221_payment_link_id($payment) === $linkId && pay221_payment_settles($payment, $order)) {
+            pay221_mark_paid($pdo, $order, $payment);
+            return find_order($pdo, (string) $order['reference']) ?? $order;
+        }
+    }
+    return $order;
 }

@@ -35,7 +35,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if (!$errors) {
         orders_channel_ensure($pdo);
-        if ($payment === 'geniuspay') orders_geniuspay_ensure($pdo);
+        if ($payment === ONLINE_PAYMENT_METHOD) orders_pay221_ensure($pdo);
         try {
             $pdo->beginTransaction();
             $subtotal = 0;
@@ -120,8 +120,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $_SESSION['last_order'] = $reference;
             $_SESSION['orders'][] = $reference;
             $_SESSION['orders'] = array_slice(array_values(array_unique($_SESSION['orders'])), -20);
-            // Paiement en ligne : direction la page de paiement GeniusPay, retour automatique sur merci.php.
-            if ($payment === 'geniuspay' && $channel === 'site') redirect(geniuspay_pay_link($reference));
+            // Paiement en ligne : direction la page de paiement 221 Pay, retour automatique sur merci.php.
+            if ($payment === ONLINE_PAYMENT_METHOD && $channel === 'site') redirect(online_pay_link($reference));
             redirect(order_page_url($reference, $channel === 'whatsapp' ? ['wa' => 1] : []));
         } catch (RuntimeException $exception) {
             if ($pdo->inTransaction()) $pdo->rollBack();

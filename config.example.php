@@ -39,14 +39,13 @@ const WAVE_API_KEY = '';
 const WAVE_WEBHOOK_SECRET = '';
 
 /*
- * Paiement en ligne GeniusPay (Wave, Orange Money, carte bancaire…) — https://pay.genius.ci
- * - Clés API : tableau de bord GeniusPay > Développeurs / API. Les clés pk_sandbox_… / sk_sandbox_…
- *   servent aux tests (aucun débit réel) ; passez aux clés pk_live_… / sk_live_… pour encaisser.
- * - Dès que les deux clés sont renseignées, l'option « Payer en ligne maintenant » apparaît à la commande.
- * - GENIUSPAY_WEBHOOK_SECRET (conseillé) : secret whsec_… du webhook (événement payment.success)
- *   pointant vers https://votre-site/geniuspay-webhook.php
+ * Paiement en ligne 221 Pay (Wave, Orange Money) — https://221.orvlabs.com/pay
+ * - Clé API : espace 221 Pay > Développeurs > Clés API (droit « payments »). Les clés sk_221_pay_test_…
+ *   servent aux tests (aucun débit réel) ; passez à une clé sk_221_pay_live_… pour encaisser.
+ * - Dès que la clé est renseignée, l'option « Payer en ligne » apparaît à la commande.
+ * - PAY221_WEBHOOK_SECRET (conseillé) : secret whsec_… du webhook (événement payment.succeeded)
+ *   pointant vers https://votre-site/pay221-webhook.php
  */
-const GENIUSPAY_PUBLIC_KEY = '';
-const GENIUSPAY_SECRET_KEY = '';
-const GENIUSPAY_WEBHOOK_SECRET = '';
-const GENIUSPAY_API_URL = 'https://pay.genius.ci/api/v1/merchant';
+const PAY221_API_KEY = '';
+const PAY221_WEBHOOK_SECRET = '';
+const PAY221_API_URL = 'https://apps.orvlabs.com';

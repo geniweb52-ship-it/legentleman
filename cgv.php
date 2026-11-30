@@ -3,7 +3,7 @@ require_once __DIR__ . '/includes/bootstrap.php';
 require_once __DIR__ . '/includes/helpers.php';
 $pageTitle = 'Conditions générales de vente';
 $pageIntro = 'Les règles qui s’appliquent à toute commande passée sur la boutique ' . SHOP_NAME . '. Dernière mise à jour : 26 novembre 2026.';
-$online = geniuspay_enabled();
+$online = online_payment_enabled();
 ob_start(); ?>
 <h2 class="!mt-0">1. Objet</h2>
 <p>Les présentes conditions générales de vente (CGV) régissent les ventes conclues entre <?= e(SHOP_NAME) ?>, boutique de mode masculine basée à <?= e(SHOP_ADDRESS) ?> et dirigée par sa propriétaire Mbosse Diatta (téléphone / WhatsApp : <?= e(phone_display(WHATSAPP_NUMBER)) ?>), et toute personne (« le client ») qui passe commande sur le site, par le formulaire de commande ou par le bouton « Commander sur WhatsApp ». Valider une commande vaut acceptation de ces conditions.</p>
@@ -23,7 +23,7 @@ ob_start(); ?>
 <?php if ($online): ?>
   <p>Deux modes de paiement sont proposés :</p>
   <ul>
-    <li><strong>Paiement en ligne</strong> : au moment de la commande, le client est dirigé vers la page de paiement sécurisée de notre prestataire GeniusPay, où il règle par Wave, Orange Money ou carte bancaire. Les coordonnées de paiement (numéro de carte, code secret, code de validation) sont saisies uniquement chez le prestataire ou l’opérateur : elles ne transitent jamais par notre site et ne sont jamais conservées par <?= e(SHOP_NAME) ?>. La commande est confirmée automatiquement dès que le prestataire nous notifie le paiement.</li>
+    <li><strong>Paiement en ligne</strong> : au moment de la commande, le client est dirigé vers la page de paiement sécurisée de notre prestataire 221 Pay, où il règle par Wave ou Orange Money. Les informations de paiement (numéro, code secret ou code de validation Wave ou Orange Money) sont saisies uniquement chez le prestataire ou l’opérateur : elles ne transitent jamais par notre site et ne sont jamais conservées par <?= e(SHOP_NAME) ?>. La commande est confirmée automatiquement dès que le prestataire nous notifie le paiement.</li>
     <li><strong>Paiement à la livraison</strong> : le montant exact est réglé en espèces au livreur, à la réception du colis.</li>
   </ul>
   <p>Si le paiement en ligne n’aboutit pas, la commande est conservée et le client peut réessayer depuis la page de confirmation ou la page « Suivre ma commande ». Une commande payable en ligne et restée impayée 48 heures après sa création peut être annulée et les articles remis en vente.</p>
@@ -45,7 +45,7 @@ ob_start(); ?>
 <p>Un article défectueux ou ne correspondant pas à la commande est échangé ou remboursé, au choix du client, et les frais de livraison sont alors à notre charge. Les articles de coffrets composés à la demande ne sont échangeables qu’en cas de défaut ou d’erreur de notre part.</p>
 
 <h2>9. Remboursements</h2>
-<p>Les remboursements sont effectués sous 7 jours ouvrés après acceptation, de préférence par le moyen de paiement utilisé (Wave, Orange Money ou carte bancaire) ou, à défaut, par un autre moyen convenu avec le client. Les délais d’affichage sur le compte du client dépendent de son opérateur ou de sa banque.</p>
+<p>Les remboursements sont effectués sous 7 jours ouvrés après acceptation, de préférence par le moyen de paiement utilisé (Wave ou Orange Money) ou, à défaut, par un autre moyen convenu avec le client. Les délais d’affichage sur le compte du client dépendent de son opérateur ou de sa banque.</p>
 
 <h2>10. Données personnelles</h2>
 <p>Les informations recueillies servent au traitement, au paiement et à la livraison des commandes. Leur utilisation et les droits du client sont décrits dans notre <a href="<?= e(url('confidentialite.php')) ?>">politique de confidentialité</a>.</p>

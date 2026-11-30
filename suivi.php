@@ -87,9 +87,9 @@ require __DIR__ . '/includes/header.php';
               <p class="mt-1 font-semibold <?= $paid ? 'text-forest' : 'text-ink' ?>"><?= e($paymentState) ?></p>
               <?php if ($paid && $order['paid_at']): ?>
                 <p class="mt-1 text-xs text-muted">Confirmé le <?= e(date('d/m/Y à H:i', strtotime((string) $order['paid_at']))) ?></p>
-              <?php elseif ($order['payment_method'] === 'geniuspay'): ?>
-                <p class="mt-1 text-sm text-muted">Paiement en ligne : Wave, Orange Money ou carte bancaire.</p>
-                <?php if ($order['status'] !== 'annulee' && geniuspay_enabled()): ?><a href="<?= e(geniuspay_pay_link((string) $order['reference'])) ?>" class="btn btn-primary mt-3 !min-h-11"><?= icon('card', 'w-4 h-4') ?> Payer maintenant</a><?php endif; ?>
+              <?php elseif ($order['payment_method'] === ONLINE_PAYMENT_METHOD): ?>
+                <p class="mt-1 text-sm text-muted">Paiement en ligne : Wave ou Orange Money.</p>
+                <?php if ($order['status'] !== 'annulee' && online_payment_enabled()): ?><a href="<?= e(online_pay_link((string) $order['reference'])) ?>" class="btn btn-primary mt-3 !min-h-11"><?= icon('card', 'w-4 h-4') ?> Payer maintenant</a><?php endif; ?>
               <?php elseif ($order['payment_method'] === 'wave'): ?>
                 <p class="mt-1 text-sm text-muted"><?= $order['status'] === 'nouvelle' ? 'Envoyez d’abord votre commande sur WhatsApp : nous vous transmettrons le lien Wave dans cette conversation.' : 'Utilisez le lien Wave que nous vous avons transmis sur WhatsApp.' ?> Après paiement, envoyez une capture du reçu.</p>
               <?php elseif ($order['payment_method'] === 'orange'): ?>

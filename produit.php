@@ -262,7 +262,7 @@ require __DIR__ . '/includes/header.php';
       </div>
 
       <div class="mt-8 divide-y divide-line border-y border-line">
-        <details class="py-4"><summary class="flex items-center justify-between font-semibold text-sm">Livraison & paiement<span class="chev transition-transform"><?= icon('chevron-down', 'w-4 h-4') ?></span></summary><p class="pt-3 text-sm text-muted leading-relaxed">Livraison en 24 à 48 h à Dakar, 2 à 4 jours dans les régions. Livraison offerte dès <?= money(FREE_DELIVERY_THRESHOLD) ?> d'achat. <?= geniuspay_enabled() ? 'Payez en ligne (Wave, Orange Money ou carte bancaire) ou en espèces à la réception.' : 'Payez par Wave, Orange Money ou en espèces à la réception.' ?></p></details>
+        <details class="py-4"><summary class="flex items-center justify-between font-semibold text-sm">Livraison & paiement<span class="chev transition-transform"><?= icon('chevron-down', 'w-4 h-4') ?></span></summary><p class="pt-3 text-sm text-muted leading-relaxed">Livraison en 24 à 48 h à Dakar, 2 à 4 jours dans les régions. Livraison offerte dès <?= money(FREE_DELIVERY_THRESHOLD) ?> d'achat. <?= online_payment_enabled() ? 'Payez en ligne (Wave ou Orange Money) ou en espèces à la réception.' : 'Payez par Wave, Orange Money ou en espèces à la réception.' ?></p></details>
         <details class="py-4"><summary class="flex items-center justify-between font-semibold text-sm">Échanges<span class="chev transition-transform"><?= icon('chevron-down', 'w-4 h-4') ?></span></summary><p class="pt-3 text-sm text-muted leading-relaxed">La taille ne convient pas ? Contactez-nous sous 7 jours sur WhatsApp : nous organisons l'échange, l'article doit être non porté et dans son état d'origine.</p></details>
       </div>
     </div>
