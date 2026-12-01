@@ -99,6 +99,11 @@ $title = match (true) {
     default => 'Boutique',
 };
 $pageTitle = $title;
+$pageDescription = match (true) {
+    count($cats) === 1 && isset($catNames[$cats[0]]) => $catNames[$cats[0]] . ' pour homme à Dakar : découvrez notre sélection Le Gentleman. Paiement Wave ou Orange Money, livraison partout au Sénégal.',
+    $isNewArrivals => 'Nouveautés mode homme Le Gentleman à Dakar : les derniers vêtements, chaussures et accessoires arrivés en boutique. Livraison partout au Sénégal.',
+    default => 'Toute la boutique homme Le Gentleman à Dakar : chemises, pantalons, chaussures, tenues traditionnelles et accessoires. Paiement Wave ou Orange Money, livraison au Sénégal.',
+};
 require __DIR__ . '/includes/header.php';
 
 $filterSection = function (string $title, string $content, bool $open = true): string {

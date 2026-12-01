@@ -3,6 +3,7 @@ require_once __DIR__ . '/includes/bootstrap.php';
 require_once __DIR__ . '/includes/helpers.php';
 $products = $pdo->query("SELECT p.*, c.name category_name, " . PRODUCT_STOCK_SQL . " stock_total FROM products p LEFT JOIN categories c ON c.id=p.category_id WHERE p.active=1 AND (p.is_gift_box=1 OR c.slug='coffrets') ORDER BY p.created_at DESC")->fetchAll();
 $pageTitle = 'Coffrets cadeaux';
+$pageDescription = 'Coffrets cadeaux pour homme à Dakar : idées cadeaux prêtes à offrir pour un anniversaire, la Tabaski, la Korité ou la fête des pères. Livraison partout au Sénégal.';
 require __DIR__ . '/includes/header.php';
 ?>
 <main>

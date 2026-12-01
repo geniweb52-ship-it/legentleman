@@ -2,6 +2,7 @@
 require_once __DIR__ . '/includes/bootstrap.php';
 require_once __DIR__ . '/includes/helpers.php';
 $pageTitle = 'Guide des tailles';
+$pageDescription = 'Guide des tailles homme Le Gentleman : correspondances pour chemises, pantalons et chaussures, et conseils pour bien prendre vos mesures.';
 $pageIntro = 'Mesurez-vous près du corps, sans serrer. Entre deux tailles ? Prenez la plus grande pour un tombé confortable.';
 $table = function (string $title, array $head, array $rows): string {
     $h = '<h2>' . e($title) . '</h2><div class="overflow-x-auto rounded-xl border border-line bg-white"><table class="w-full text-sm text-left"><thead class="bg-cream"><tr>';

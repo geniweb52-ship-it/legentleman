@@ -2,6 +2,7 @@
 require_once __DIR__ . '/includes/bootstrap.php';
 require_once __DIR__ . '/includes/helpers.php';
 $pageTitle = 'Confidentialité';
+$pageDescription = 'Politique de confidentialité de Le Gentleman : les données collectées lors de vos commandes, pourquoi, et comment nous les protégeons.';
 $pageIntro = 'Quelles données nous recueillons, pourquoi, et comment exercer vos droits. Dernière mise à jour : 26 novembre 2026.';
 ob_start(); ?>
 <h2 class="!mt-0">Responsable</h2>

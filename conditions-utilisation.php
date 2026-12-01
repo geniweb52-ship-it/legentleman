@@ -2,6 +2,7 @@
 require_once __DIR__ . '/includes/bootstrap.php';
 require_once __DIR__ . '/includes/helpers.php';
 $pageTitle = 'Conditions d’utilisation';
+$pageDescription = 'Conditions d\'utilisation du site legentleman.shop : règles d\'accès et d\'utilisation de la boutique en ligne Le Gentleman.';
 $pageIntro = 'Les règles d’utilisation du site ' . SHOP_NAME . '. Dernière mise à jour : 26 novembre 2026.';
 ob_start(); ?>
 <h2 class="!mt-0">1. Éditeur du site</h2>

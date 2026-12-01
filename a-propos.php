@@ -2,6 +2,7 @@
 require_once __DIR__ . '/includes/bootstrap.php';
 require_once __DIR__ . '/includes/helpers.php';
 $pageTitle = 'À propos';
+$pageDescription = 'Le Gentleman, boutique de mode masculine à Dakar : notre histoire et notre sélection de vêtements, chaussures et accessoires pour l\'homme moderne au Sénégal.';
 $pageIntro = "LE GENTLEMAN est née d'une conviction simple : l'élégance masculine doit être accessible, au quotidien.";
 ob_start(); ?>
 <p>Nous sélectionnons des vêtements, chaussures et accessoires qui allient coupe soignée, matières de qualité et prix justes. Chaque pièce est choisie pour durer et se porter aussi bien au bureau qu'en week-end.</p>

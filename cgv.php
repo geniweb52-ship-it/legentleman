@@ -2,6 +2,7 @@
 require_once __DIR__ . '/includes/bootstrap.php';
 require_once __DIR__ . '/includes/helpers.php';
 $pageTitle = 'Conditions générales de vente';
+$pageDescription = 'Conditions générales de vente de Le Gentleman : commandes, prix en FCFA, paiement Wave ou Orange Money, livraison au Sénégal, échanges et retours.';
 $pageIntro = 'Les règles qui s’appliquent à toute commande passée sur la boutique ' . SHOP_NAME . '. Dernière mise à jour : 26 novembre 2026.';
 $online = online_payment_enabled();
 ob_start(); ?>

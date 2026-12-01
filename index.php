@@ -24,6 +24,7 @@ $heroImage ??= $pdo->query("SELECT image FROM products WHERE active=1 AND image 
 
 $hideReassurance = true;
 $pageTitle = 'Le style masculin au quotidien';
+$pageDescription = 'Boutique de mode homme à Dakar : chemises, pantalons, chaussures, tenues traditionnelles, accessoires et coffrets cadeaux. Paiement Wave ou Orange Money, livraison partout au Sénégal.';
 require __DIR__ . '/includes/header.php';
 // Thème de fête : l'accueil reprend son titre, son texte, son bouton et (si fournie) son image.
 if ($holiday && $holiday['image'] !== '') $heroImage = $holiday['image'];

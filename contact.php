@@ -2,6 +2,7 @@
 require_once __DIR__ . '/includes/bootstrap.php';
 require_once __DIR__ . '/includes/helpers.php';
 $pageTitle = 'Contact';
+$pageDescription = 'Contactez Le Gentleman à Dakar par WhatsApp ou téléphone : questions sur un article, une taille, une commande ou une livraison au Sénégal.';
 $pageIntro = 'Une question sur une taille, une livraison ou une commande ? Nous vous répondons rapidement.';
 $display = phone_display(SHOP_PHONE);
 ob_start(); ?>

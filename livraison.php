@@ -3,6 +3,7 @@ require_once __DIR__ . '/includes/bootstrap.php';
 require_once __DIR__ . '/includes/helpers.php';
 $zones = $pdo->query('SELECT name, fee FROM delivery_zones WHERE active=1 ORDER BY fee, name')->fetchAll();
 $pageTitle = 'Livraison & échanges';
+$pageDescription = 'Livraison à Dakar et banlieue en 24 à 48 h, dans les régions en 2 à 4 jours, ou retrait en boutique. Échange de taille possible sous 7 jours.';
 $pageIntro = 'Livraison rapide à Dakar et partout au Sénégal. Offerte dès ' . money(FREE_DELIVERY_THRESHOLD) . " d'achat.";
 ob_start(); ?>
 <h2 class="!mt-0">Tarifs par zone</h2>
