@@ -76,7 +76,7 @@ foreach ($rows as $row) {
         $products[$productId] = [
             'product' => $row,
             'has_variant' => false,
-            'available' => false,
+            'variants' => [],
             'sizes' => [],
             'colors' => [],
         ];
@@ -85,13 +85,19 @@ foreach ($rows as $row) {
     if ($row['variant_id'] === null) continue;
 
     $products[$productId]['has_variant'] = true;
-    if ((int) $row['stock'] <= 0) continue;
+    $variant = [
+        'id' => (int) $row['variant_id'],
+        'size' => (string) $row['size'],
+        'color' => (string) $row['color'],
+        'stock' => (int) $row['stock'],
+    ];
+    $products[$productId]['variants'][] = $variant;
+    if ($variant['stock'] <= 0) continue;
 
-    $products[$productId]['available'] = true;
     $isGiftBox = !empty($row['is_gift_box']) || $row['category_slug'] === 'coffrets';
     if (!$isGiftBox) {
-        $products[$productId]['sizes'][(string) $row['size']] = true;
-        $products[$productId]['colors'][(string) $row['color']] = true;
+        $products[$productId]['sizes'][$variant['size']] = true;
+        $products[$productId]['colors'][$variant['color']] = true;
     }
 }
 
@@ -159,22 +165,54 @@ foreach ($products as $productData) {
     $productType = trim((string) ($product['category_name'] ?? '')) ?: 'Mode masculine';
     $link = $feedOrigin . '/produit.php?id=' . (int) $product['id'];
 
-    fputcsv($output, [
-        (string) (int) $product['id'],
-        $title,
-        $description,
-        $productData['available'] ? 'in stock' : 'out of stock',
-        'new',
-        number_format($price, 0, '.', '') . ' XOF',
-        $link,
-        $imageUrl,
-        'Le Gentleman',
-        $productType,
-        $additionalImageUrl ?? '',
-        '',
-        '',
-        '',
-    ], ',', '"', '', "\r\n");
+    if ($isGiftBox) {
+        $giftVariant = $productData['variants'][0] ?? null;
+        $feedItems = [[
+            'id' => (string) (int) $product['id'],
+            'stock' => $giftVariant['stock'] ?? 0,
+            'item_group_id' => '',
+            'color' => '',
+            'size' => '',
+        ]];
+    } elseif ($productData['variants']) {
+        $feedItems = [];
+        foreach ($productData['variants'] as $variant) {
+            $feedItems[] = [
+                'id' => 'p' . (int) $product['id'] . '-v' . $variant['id'],
+                'stock' => $variant['stock'],
+                'item_group_id' => 'p' . (int) $product['id'],
+                'color' => $variant['color'],
+                'size' => $variant['size'],
+            ];
+        }
+    } else {
+        $feedItems = [[
+            'id' => (string) (int) $product['id'],
+            'stock' => 0,
+            'item_group_id' => '',
+            'color' => '',
+            'size' => '',
+        ]];
+    }
+
+    foreach ($feedItems as $item) {
+        fputcsv($output, [
+            $item['id'],
+            $title,
+            $description,
+            (int) $item['stock'] > 0 ? 'in stock' : 'out of stock',
+            'new',
+            number_format($price, 0, '.', '') . ' XOF',
+            $link,
+            $imageUrl,
+            'Le Gentleman',
+            $productType,
+            $additionalImageUrl ?? '',
+            $item['item_group_id'],
+            $item['color'],
+            $item['size'],
+        ], ',', '"', '', "\r\n");
+    }
 }
 
 fclose($output);
