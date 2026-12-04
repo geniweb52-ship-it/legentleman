@@ -65,7 +65,7 @@ docker compose exec db sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" le_gentleman
 
 ## Base de données
 
-La table de l’onglet **Achats** est créée automatiquement lors de son premier chargement. Le compte MySQL utilisé par le site doit donc pouvoir créer une table. Pour la créer à l’avance à la place, appliquer cette migration une seule fois après sauvegarde :
+La table et le champ des frais de l’onglet **Achats** sont créés/mis à jour automatiquement lors de son chargement. Le compte MySQL utilisé par le site doit donc pouvoir créer et modifier les tables. Pour appliquer la migration à l’avance à la place, après sauvegarde :
 
 ```bash
 cd /opt/legentleman

@@ -156,6 +156,7 @@ CREATE TABLE IF NOT EXISTS purchases (
   variant_label VARCHAR(110) NULL,
   quantity INT UNSIGNED NOT NULL,
   unit_cost INT UNSIGNED NOT NULL DEFAULT 0,
+  other_expenses INT UNSIGNED NOT NULL DEFAULT 0,
   supplier VARCHAR(160) NULL,
   purchase_date DATE NOT NULL,
   notes TEXT NULL,
