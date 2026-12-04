@@ -165,54 +165,30 @@ foreach ($products as $productData) {
     $productType = trim((string) ($product['category_name'] ?? '')) ?: 'Mode masculine';
     $link = $feedOrigin . '/produit.php?id=' . (int) $product['id'];
 
-    if ($isGiftBox) {
-        $giftVariant = $productData['variants'][0] ?? null;
-        $feedItems = [[
-            'id' => (string) (int) $product['id'],
-            'stock' => $giftVariant['stock'] ?? 0,
-            'item_group_id' => '',
-            'color' => '',
-            'size' => '',
-        ]];
-    } elseif ($productData['variants']) {
-        $feedItems = [];
-        foreach ($productData['variants'] as $variant) {
-            $feedItems[] = [
-                'id' => 'p' . (int) $product['id'] . '-v' . $variant['id'],
-                'stock' => $variant['stock'],
-                'item_group_id' => 'p' . (int) $product['id'],
-                'color' => $variant['color'],
-                'size' => $variant['size'],
-            ];
+    $inStock = false;
+    foreach ($productData['variants'] as $variant) {
+        if ($variant['stock'] > 0) {
+            $inStock = true;
+            break;
         }
-    } else {
-        $feedItems = [[
-            'id' => (string) (int) $product['id'],
-            'stock' => 0,
-            'item_group_id' => '',
-            'color' => '',
-            'size' => '',
-        ]];
     }
 
-    foreach ($feedItems as $item) {
-        fputcsv($output, [
-            $item['id'],
-            $title,
-            $description,
-            (int) $item['stock'] > 0 ? 'in stock' : 'out of stock',
-            'new',
-            number_format($price, 0, '.', '') . ' XOF',
-            $link,
-            $imageUrl,
-            'Le Gentleman',
-            $productType,
-            $additionalImageUrl ?? '',
-            $item['item_group_id'],
-            $item['color'],
-            $item['size'],
-        ], ',', '"', '', "\r\n");
-    }
+    fputcsv($output, [
+        'p' . (int) $product['id'],
+        $title,
+        $description,
+        $inStock ? 'in stock' : 'out of stock',
+        'new',
+        number_format($price, 0, '.', '') . ' XOF',
+        $link,
+        $imageUrl,
+        'Le Gentleman',
+        $productType,
+        $additionalImageUrl ?? '',
+        '',
+        '',
+        '',
+    ], ',', '"', '', "\r\n");
 }
 
 fclose($output);
