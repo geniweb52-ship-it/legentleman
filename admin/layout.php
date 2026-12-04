@@ -20,6 +20,7 @@ $nav = [
     ['produits.php', 'Produits', 'package', null],
     ['categories.php', 'Catégories', 'list', null],
     ['stock.php', 'Stocks', 'layers', $lowStock ?: null],
+    ['achats.php', 'Achats', 'bag', null],
     ['commandes.php', 'Commandes', 'cart', $pendingOrders ?: null],
     ['clients.php', 'Clients', 'users', null],
     ['coffrets.php', 'Coffrets', 'gift', null],

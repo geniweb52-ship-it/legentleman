@@ -65,6 +65,14 @@ docker compose exec db sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" le_gentleman
 
 ## Base de données
 
+Pour activer l’onglet **Achats** sur une base déjà installée, appliquer une seule fois la migration après sauvegarde :
+
+```bash
+cd /opt/legentleman
+docker compose exec -T db sh -c 'mysql -uroot -p"$MYSQL_ROOT_PASSWORD" --default-character-set=utf8mb4 le_gentleman' \
+  < app/sql/migration-2026-12-achats.sql
+```
+
 ```bash
 cd /opt/legentleman
 
