@@ -55,10 +55,10 @@ function pickup_enabled(): bool
     return !defined('SHOP_PICKUP_ENABLED') || (bool) constant('SHOP_PICKUP_ENABLED');
 }
 
-/** Adresse de retrait en boutique (SHOP_PICKUP_ADDRESS, sinon SHOP_ADDRESS). */
+/** Adresse de retrait en boutique (SHOP_PICKUP_ADDRESS, sinon le repère du point de retrait). */
 function pickup_address(): string
 {
-    return payment_config('SHOP_PICKUP_ADDRESS') ?: SHOP_ADDRESS;
+    return payment_config('SHOP_PICKUP_ADDRESS') ?: 'Ouakam, près de la mosquée de la Cité Avion, Dakar';
 }
 
 /** Horaires de retrait (SHOP_PICKUP_HOURS), ou ''. */

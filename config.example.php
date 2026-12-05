@@ -24,7 +24,7 @@ const ORANGE_PAYMENT_LINK = '';
 const FREE_DELIVERY_THRESHOLD = 100000;
 // Retrait en boutique : le client peut venir chercher sa commande (gratuit), payée en ligne ou en boutique.
 const SHOP_PICKUP_ENABLED = true;
-const SHOP_PICKUP_ADDRESS = ''; // adresse exacte de la boutique ('' = SHOP_ADDRESS)
+const SHOP_PICKUP_ADDRESS = 'Ouakam, près de la mosquée de la Cité Avion, Dakar';
 const SHOP_PICKUP_HOURS = '';   // ex. 'Lun–Sam, 10h–20h'
 
 // Clé secrète du site (liens de facture). Ne pas partager, ne pas modifier une fois en ligne.
