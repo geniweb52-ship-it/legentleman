@@ -11,7 +11,7 @@ const ADMIN_ROLES = ['gerant' => 'Gérant', 'vendeur' => 'Vendeur', 'preparateur
  * « parametres.php » reste ouvert à tous : chacun doit pouvoir changer son mot de passe.
  */
 const ADMIN_PAGE_ACCESS = [
-    'vendeur' => ['commandes.php', 'clients.php', 'produits.php', 'stock.php', 'achats.php', 'coffrets.php', 'promotions.php', 'recherche.php', 'parametres.php'],
+    'vendeur' => ['commandes.php', 'nouvelle-commande.php', 'clients.php', 'produits.php', 'stock.php', 'achats.php', 'coffrets.php', 'promotions.php', 'recherche.php', 'parametres.php'],
     'preparateur' => ['commandes.php', 'stock.php', 'recherche.php', 'parametres.php'],
 ];
 

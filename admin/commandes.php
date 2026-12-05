@@ -208,6 +208,9 @@ $todo = ($byStatus['nouvelle'] ?? 0) + ($byStatus['payee'] ?? 0) + ($byStatus['e
 
 $pageTitle = 'Commandes';
 $pageSubtitle = $todo . ' commande' . ($todo > 1 ? 's' : '') . ' à traiter';
+if (admin_can_access((string) admin_user($pdo)['role'], 'nouvelle-commande.php')) {
+    $pageActions = '<a href="nouvelle-commande.php" class="btn btn-primary">' . icon('whatsapp', 'w-4 h-4') . ' Nouvelle commande WhatsApp</a>';
+}
 require __DIR__ . '/layout.php';
 $tabs = ['' => ['Toutes', array_sum($byStatus)], 'a_traiter' => ['À traiter', $todo]];
 foreach (ORDER_STATUSES as $k => [$l]) $tabs[$k] = [$l, $byStatus[$k] ?? 0];

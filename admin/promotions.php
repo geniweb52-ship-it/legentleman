@@ -15,9 +15,29 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!$ids) { flash('Sélectionnez au moins un produit (ou une catégorie).', 'error'); redirect('promotions.php'); }
     $in = implode(',', array_fill(0, count($ids), '?'));
     if ($action === 'apply' && $pct > 0) {
-        // Le prix d'origine est conservé dans old_price ; arrondi à la centaine.
-        $pdo->prepare("UPDATE products SET old_price=COALESCE(old_price, price), price=GREATEST(100, ROUND(COALESCE(old_price, price)*(100-?)/100, -2)) WHERE id IN ($in)")->execute([$pct, ...$ids]);
-        flash('Remise de ' . $pct . ' % appliquée à ' . count($ids) . ' produit(s).');
+        // Le prix d'origine est conservé dans old_price. On arrondit à la centaine
+        // seulement si la remise affichée reste exacte ; sinon pas plus fin (50, 10, 5)
+        // pour que les petites remises (ex. 2 %) s'appliquent à tous les produits.
+        $st = $pdo->prepare("SELECT id, COALESCE(old_price, price) orig FROM products WHERE id IN ($in)");
+        $st->execute($ids);
+        $upd = $pdo->prepare('UPDATE products SET old_price=?, price=? WHERE id=?');
+        $pdo->beginTransaction();
+        $n = 0;
+        foreach ($st->fetchAll() as $row) {
+            $orig = (int) $row['orig'];
+            if ($orig <= 0) continue;
+            $exact = $orig * (100 - $pct) / 100;
+            $new = null;
+            foreach ([100, 50, 10, 5] as $step) {
+                $cand = (int) (round($exact / $step) * $step);
+                if ($cand > 0 && $cand < $orig && (int) round(100 - $cand * 100 / $orig) === $pct) { $new = $cand; break; }
+            }
+            $new ??= max(1, min($orig - 1, (int) floor($exact)));
+            $upd->execute([$orig, $new, (int) $row['id']]);
+            $n++;
+        }
+        $pdo->commit();
+        flash('Remise de ' . $pct . ' % appliquée à ' . $n . ' produit(s).');
     } elseif ($action === 'remove') {
         $pdo->prepare("UPDATE products SET price=old_price, old_price=NULL WHERE old_price IS NOT NULL AND id IN ($in)")->execute($ids);
         flash('Promotion retirée : prix d\'origine rétablis.');
@@ -65,7 +85,7 @@ require __DIR__ . '/layout.php';
         <button name="form_action" value="apply" class="btn btn-primary w-full"><?= icon('tag', 'w-4 h-4') ?> Appliquer la remise</button>
         <button name="form_action" value="remove" class="btn btn-danger w-full" data-confirm="Rétablir le prix d'origine des produits cochés ?">Retirer la promotion (cochés)</button>
       </div>
-      <p class="mt-4 text-xs text-muted leading-relaxed">Le prix d'origine est conservé : vous pouvez retirer la promotion à tout moment. Les prix remisés sont arrondis à la centaine.</p>
+      <p class="mt-4 text-xs text-muted leading-relaxed">Le prix d'origine est conservé : vous pouvez retirer la promotion à tout moment. Les prix remisés sont arrondis à la centaine quand c'est possible, sinon au plus juste pour respecter le pourcentage.</p>
     </section>
   </div>
 </form>
