@@ -80,7 +80,7 @@ require __DIR__ . '/includes/header.php';
           <?php $i++; endforeach; ?>
         </ol>
         <?php
-          $paymentState = $paid ? 'Paiement reçu' : ($order['payment_method'] === 'delivery' ? ($isPickup ? 'À régler en boutique au retrait' : 'À régler à la livraison') : 'En attente de paiement');
+          $paymentState = $paid ? 'Paiement reçu' : ($order['payment_method'] === 'credit' ? 'Paiement à crédit, selon l’accord convenu' : ($order['payment_method'] === 'delivery' ? ($isPickup ? 'À régler en boutique au retrait' : 'À régler à la livraison') : 'En attente de paiement'));
         ?>
         <div class="mt-8 rounded-xl border <?= $paid ? 'border-forest/30 bg-forest/5' : 'border-line bg-cream/60' ?> p-4 sm:p-5">
           <div class="flex flex-wrap items-start justify-between gap-3">
@@ -96,6 +96,8 @@ require __DIR__ . '/includes/header.php';
                 <p class="mt-1 text-sm text-muted"><?= $order['status'] === 'nouvelle' ? 'Envoyez d’abord votre commande sur WhatsApp : nous vous transmettrons le lien Wave dans cette conversation.' : 'Utilisez le lien Wave que nous vous avons transmis sur WhatsApp.' ?> Après paiement, envoyez une capture du reçu.</p>
               <?php elseif ($order['payment_method'] === 'orange'): ?>
                 <p class="mt-1 text-sm text-muted"><?= $order['status'] === 'nouvelle' ? 'Nous vous enverrons les instructions Orange Money sur WhatsApp.' : 'Suivez les instructions Orange Money que nous vous avons transmises sur WhatsApp.' ?> Après paiement, envoyez une capture du reçu.</p>
+              <?php elseif ($order['payment_method'] === 'credit'): ?>
+                <p class="mt-1 text-sm text-muted">Les versements sont enregistrés par la boutique.</p>
               <?php else: ?>
                 <p class="mt-1 text-sm text-muted"><?= $isPickup ? 'Le montant sera à régler en boutique au moment du retrait.' : 'Le montant sera à régler au livreur à la réception.' ?></p>
               <?php endif; ?>

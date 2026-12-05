@@ -148,7 +148,76 @@ function payment_label(string $method): string
         'pay221' => 'Paiement en ligne (Wave / Orange Money)',
         'geniuspay' => 'Paiement en ligne (GeniusPay)', // anciennes commandes
         'delivery' => 'Espèces à la livraison',
+        'credit' => 'À crédit',
     ][$method] ?? $method;
+}
+
+/** Ajoute des valeurs à la liste des modes de paiement (ENUM) sans retirer celles qui existent. */
+function orders_payment_methods_ensure(PDO $pdo, string ...$methods): void
+{
+    $column = $pdo->query("SHOW COLUMNS FROM orders LIKE 'payment_method'")->fetch();
+    if (!$column) return;
+    preg_match_all("/'([^']*)'/", (string) $column['Type'], $m);
+    $values = $m[1];
+    $missing = array_diff($methods, $values);
+    if (!$missing) return;
+    $list = implode(',', array_map(fn($v) => $pdo->quote($v), array_merge($values, $missing)));
+    $pdo->exec("ALTER TABLE orders MODIFY payment_method ENUM($list) NOT NULL");
+}
+
+/* -------------------------------------------------------------- Crédit */
+/*
+ * Commande « à crédit » (saisie dans l'admin) : le client paie plus tard, en un ou plusieurs versements.
+ * Les versements sont dans order_payments ; la commande passe « payée » quand ils couvrent le total.
+ */
+
+/** Ajoute le mode « credit » et la table des versements aux bases existantes. */
+function orders_credit_ensure(PDO $pdo): void
+{
+    static $done = false;
+    if ($done) return;
+    $done = true;
+    orders_payment_methods_ensure($pdo, 'credit');
+    $pdo->exec('CREATE TABLE IF NOT EXISTS order_payments (
+        id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+        order_id INT UNSIGNED NOT NULL,
+        amount INT UNSIGNED NOT NULL,
+        note VARCHAR(160) NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_order_payments_order (order_id),
+        FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE
+    ) ENGINE=InnoDB');
+}
+
+function order_is_credit(array $order): bool
+{
+    return ($order['payment_method'] ?? '') === 'credit';
+}
+
+/** Versements enregistrés pour une commande (du plus ancien au plus récent). */
+function order_payments(PDO $pdo, int $orderId): array
+{
+    $stmt = $pdo->prepare('SELECT * FROM order_payments WHERE order_id=? ORDER BY created_at, id');
+    $stmt->execute([$orderId]);
+    return $stmt->fetchAll();
+}
+
+/** Total déjà versé sur une commande à crédit. */
+function order_credit_paid(PDO $pdo, int $orderId): int
+{
+    $stmt = $pdo->prepare('SELECT COALESCE(SUM(amount),0) FROM order_payments WHERE order_id=?');
+    $stmt->execute([$orderId]);
+    return (int) $stmt->fetchColumn();
+}
+
+/** Enregistre un versement ; la commande devient payée si le total est atteint. Renvoie le reste à payer. */
+function order_add_credit_payment(PDO $pdo, array $order, int $amount, string $note = ''): int
+{
+    $pdo->prepare('INSERT INTO order_payments (order_id, amount, note) VALUES (?,?,?)')
+        ->execute([(int) $order['id'], $amount, $note !== '' ? mb_substr($note, 0, 160) : null]);
+    $remaining = max(0, (int) $order['total'] - order_credit_paid($pdo, (int) $order['id']));
+    if ($remaining === 0) mark_order_paid($pdo, (int) $order['id']);
+    return $remaining;
 }
 
 /** Libellé du paiement d'une commande (« delivery » = à la réception : au livreur ou en boutique). */
@@ -248,6 +317,7 @@ function order_whatsapp_message(array $order, array $items): string
         if ($paymentMethod === ONLINE_PAYMENT_METHOD) $lines[] = 'Je règle en ligne (Wave ou Orange Money) : ' . online_pay_link((string) $order['reference']);
         elseif ($paymentMethod === 'wave') $lines[] = 'Merci de m’envoyer le lien de paiement Wave. Après le règlement, je vous transmettrai une capture du reçu.';
         elseif ($paymentMethod === 'orange') $lines[] = 'Merci de m’envoyer les instructions de paiement Orange Money. Après le règlement, je vous transmettrai une capture du reçu.';
+        elseif ($paymentMethod === 'credit') $lines[] = 'Paiement à crédit, selon l’accord convenu.';
         else $lines[] = order_is_pickup($order) ? 'Je réglerai le montant en boutique au moment du retrait.' : 'Je réglerai le montant au livreur à la réception.';
     }
     $lines[] = '';
@@ -343,11 +413,7 @@ function orders_pay221_ensure(PDO $pdo): void
     static $done = false;
     if ($done) return;
     $done = true;
-    $column = $pdo->query("SHOW COLUMNS FROM orders LIKE 'payment_method'")->fetch();
-    if ($column && !str_contains((string) $column['Type'], "'pay221'")) {
-        $values = str_contains((string) $column['Type'], "'geniuspay'") ? "'wave','orange','geniuspay','pay221','delivery'" : "'wave','orange','pay221','delivery'";
-        $pdo->exec("ALTER TABLE orders MODIFY payment_method ENUM($values) NOT NULL");
-    }
+    orders_payment_methods_ensure($pdo, 'pay221');
     if (!$pdo->query("SHOW COLUMNS FROM orders LIKE 'pay221_link_id'")->fetch()) {
         $pdo->exec('ALTER TABLE orders ADD COLUMN pay221_link_id VARCHAR(64) NULL AFTER wave_transaction_id, ADD INDEX idx_orders_pay221_link (pay221_link_id)');
     }

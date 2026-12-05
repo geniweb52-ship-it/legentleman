@@ -90,6 +90,7 @@ header('X-Robots-Tag: noindex');
         <div class="label">Paiement</div>
         <strong><?= e(order_payment_label($order)) ?></strong><br>
         <?php if ($paid): ?>Payé le <?= e(date('d/m/Y à H:i', strtotime((string) $order['paid_at']))) ?><?= $order['wave_transaction_id'] ? '<br><span class="muted">Transaction ' . e($order['wave_transaction_id']) . '</span>' : '' ?>
+        <?php elseif ($order['payment_method'] === 'credit'): ?>Paiement à crédit, selon l'accord convenu
         <?php elseif ($order['payment_method'] === 'delivery'): ?><?= order_is_pickup($order) ? 'À régler en boutique au retrait' : 'À régler en espèces à la livraison' ?>
         <?php else: ?>En attente de paiement<?php endif; ?>
       </div>

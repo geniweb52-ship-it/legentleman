@@ -39,7 +39,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 $zones = $pdo->query("SELECT z.*, COUNT(o.id) orders_count FROM delivery_zones z LEFT JOIN orders o ON o.delivery_zone_id=z.id AND o.status<>'annulee' GROUP BY z.id ORDER BY z.fee, z.name")->fetchAll();
 $shipping = $pdo->query("SELECT COUNT(*) FROM orders WHERE status='expediee'")->fetchColumn();
-$toShip = $pdo->query("SELECT COUNT(*) FROM orders WHERE status IN ('payee','en_preparation') OR (status='nouvelle' AND payment_method='delivery')")->fetchColumn();
+$toShip = $pdo->query("SELECT COUNT(*) FROM orders WHERE status IN ('payee','en_preparation') OR (status='nouvelle' AND payment_method IN ('delivery','credit'))")->fetchColumn();
 $pageTitle = 'Livraisons';
 $pageSubtitle = 'Zones, tarifs et livraison offerte dès ' . fcfa(FREE_DELIVERY_THRESHOLD);
 require __DIR__ . '/layout.php';

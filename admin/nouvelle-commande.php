@@ -9,6 +9,7 @@ require_once dirname(__DIR__) . '/includes/orders.php';
 require_once dirname(__DIR__) . '/includes/cart.php';
 orders_channel_ensure($pdo);
 orders_fulfillment_ensure($pdo);
+orders_credit_ensure($pdo);
 
 $zones = $pdo->query('SELECT id, name, fee FROM delivery_zones WHERE active=1 ORDER BY fee, name')->fetchAll();
 $variantRows = $pdo->query(
@@ -18,6 +19,7 @@ $variantRows = $pdo->query(
 )->fetchAll();
 $paymentChoices = ['delivery' => 'À la livraison / en boutique (espèces)', 'wave' => 'Wave', 'orange' => 'Orange Money'];
 if (online_payment_enabled()) $paymentChoices[ONLINE_PAYMENT_METHOD] = 'Lien de paiement en ligne (Wave / Orange Money)';
+$paymentChoices['credit'] = 'À crédit (le client paie plus tard)';
 
 $errors = [];
 $form = $_POST;
@@ -32,7 +34,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $isPickup = ($_POST['fulfillment'] ?? '') === 'retrait';
     $zoneId = (int) ($_POST['zone_id'] ?? 0);
     $payment = (string) ($_POST['payment_method'] ?? '');
-    $alreadyPaid = !empty($_POST['paid']);
+    $isCredit = $payment === 'credit';
+    $alreadyPaid = !$isCredit && !empty($_POST['paid']);
+    $deposit = $isCredit ? max(0, (int) ($_POST['deposit'] ?? 0)) : 0;
     $deliveryFee = max(0, (int) ($_POST['delivery_fee'] ?? 0));
 
     if ($firstName === '') $errors[] = 'Indiquez au moins le prénom du client.';
@@ -82,6 +86,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $lines[] = [$w['variant_id'], $variant['name'], $variant['size'], $variant['color'], $price, $w['quantity'], $readyDays ? ready_date_from_days($readyDays) : null];
             }
             $total = $subtotal + $deliveryFee;
+            if ($deposit > $total) throw new RuntimeException('L\'acompte (' . fcfa($deposit) . ') dépasse le total de la commande (' . fcfa($total) . ').');
             $reference = 'LG-' . strtoupper(bin2hex(random_bytes(4)));
 
             // Réutilise la fiche client si le numéro est déjà connu.
@@ -106,8 +111,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $stockStmt->execute([$quantity, $variantId, $quantity]);
                 if ($stockStmt->rowCount() !== 1) throw new RuntimeException('Le stock a changé pendant l\'enregistrement. Réessayez.');
             }
+            $creditInfo = '';
+            if ($isCredit) {
+                $remaining = $deposit > 0 ? order_add_credit_payment($pdo, ['id' => $orderId, 'total' => $total], $deposit, 'Acompte à la commande') : $total;
+                $creditInfo = ' · à crédit, reste ' . fcfa($remaining);
+            }
             $pdo->commit();
-            flash('Commande ' . $reference . ' créée (' . fcfa($total) . '). Envoyez la confirmation au client ci-dessous.');
+            flash('Commande ' . $reference . ' créée (' . fcfa($total) . $creditInfo . '). Envoyez la confirmation au client ci-dessous.');
             redirect('commandes.php?ref=' . rawurlencode($reference));
         } catch (RuntimeException $exception) {
             if ($pdo->inTransaction()) $pdo->rollBack();
@@ -203,12 +213,14 @@ $variantOptions = function (string $selected) use ($productsGrouped): string {
         <?php foreach ($paymentChoices as $value => $label): ?>
           <label class="flex items-center gap-2 cursor-pointer"><input type="radio" name="payment_method" value="<?= e($value) ?>" class="accent-[#2E4A36]" <?= ($form['payment_method'] ?? 'delivery') === $value ? 'checked' : '' ?>> <?= e($label) ?></label>
         <?php endforeach; ?>
-        <label class="flex items-center gap-2 cursor-pointer pt-3 mt-3 border-t border-line font-medium"><input type="checkbox" name="paid" value="1" class="w-4 h-4 accent-[#2E4A36]" <?= !empty($form['paid']) ? 'checked' : '' ?>> Déjà payée</label>
+        <label class="flex items-center gap-2 cursor-pointer pt-3 mt-3 border-t border-line font-medium <?= ($form['payment_method'] ?? '') === 'credit' ? 'hidden' : '' ?>" data-paid-box><input type="checkbox" name="paid" value="1" class="w-4 h-4 accent-[#2E4A36]" <?= !empty($form['paid']) ? 'checked' : '' ?>> Déjà payée</label>
+        <label class="block pt-3 mt-3 border-t border-line <?= ($form['payment_method'] ?? '') === 'credit' ? '' : 'hidden' ?>" data-deposit-box><span class="label">Acompte versé maintenant <span class="font-normal text-muted">(facultatif)</span></span><input type="number" name="deposit" min="0" value="<?= e((string) ($form['deposit'] ?? '')) ?>" placeholder="0" class="field" data-deposit></label>
       </div>
       <dl class="mt-5 pt-4 border-t border-line space-y-2 text-sm">
         <div class="flex justify-between"><dt class="text-muted">Sous-total</dt><dd class="tabular-nums" data-subtotal>0 FCFA</dd></div>
         <div class="flex justify-between"><dt class="text-muted">Livraison</dt><dd class="tabular-nums" data-fee-out>0 FCFA</dd></div>
         <div class="flex justify-between text-base font-bold pt-2 border-t border-line"><dt>Total</dt><dd class="tabular-nums" data-total>0 FCFA</dd></div>
+        <div class="flex justify-between font-semibold text-terra hidden" data-remaining-row><dt>Reste à payer (crédit)</dt><dd class="tabular-nums" data-remaining>0 FCFA</dd></div>
       </dl>
       <button class="mt-5 btn btn-primary w-full"><?= icon('check', 'w-4 h-4') ?> Créer la commande</button>
       <p class="mt-3 text-xs text-muted leading-relaxed">Le stock est déduit tout de suite. Vous arrivez ensuite sur la commande pour envoyer la confirmation et la facture au client sur WhatsApp.</p>
@@ -245,6 +257,11 @@ $variantOptions = function (string $selected) use ($productsGrouped): string {
     form.querySelector('[data-subtotal]').textContent = money(sub);
     form.querySelector('[data-fee-out]').textContent = isPickup() ? 'Retrait' : (fee ? money(fee) : 'Offerte');
     form.querySelector('[data-total]').textContent = money(sub + fee);
+    const credit = form.querySelector('[name="payment_method"]:checked')?.value === 'credit';
+    form.querySelector('[data-paid-box]').classList.toggle('hidden', credit);
+    form.querySelector('[data-deposit-box]').classList.toggle('hidden', !credit);
+    form.querySelector('[data-remaining-row]').classList.toggle('hidden', !credit);
+    form.querySelector('[data-remaining]').textContent = money(Math.max(0, sub + fee - (+form.querySelector('[data-deposit]').value || 0)));
   };
 
   form.addEventListener('change', e => {

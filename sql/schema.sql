@@ -97,7 +97,7 @@ CREATE TABLE IF NOT EXISTS orders (
   phone VARCHAR(30) NOT NULL,
   address VARCHAR(255) NOT NULL,
   note VARCHAR(160) NULL,
-  payment_method ENUM('wave','orange','pay221','delivery') NOT NULL,
+  payment_method ENUM('wave','orange','pay221','delivery','credit') NOT NULL,
   channel ENUM('site','whatsapp') NOT NULL DEFAULT 'site',
   subtotal INT UNSIGNED NOT NULL,
   delivery_fee INT UNSIGNED NOT NULL,
@@ -126,6 +126,16 @@ CREATE TABLE IF NOT EXISTS order_items (
   ready_date DATE NULL,
   FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE,
   FOREIGN KEY (variant_id) REFERENCES variants(id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+CREATE TABLE IF NOT EXISTS order_payments (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  order_id INT UNSIGNED NOT NULL,
+  amount INT UNSIGNED NOT NULL,
+  note VARCHAR(160) NULL,
+  created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX idx_order_payments_order (order_id),
+  FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
 
 CREATE TABLE IF NOT EXISTS order_item_components (

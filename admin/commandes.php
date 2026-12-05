@@ -4,10 +4,36 @@ require_once __DIR__ . '/ui.php';
 require_once dirname(__DIR__) . '/includes/orders.php';
 orders_channel_ensure($pdo);
 orders_fulfillment_ensure($pdo);
+orders_credit_ensure($pdo);
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     admin_post_guard();
     $ref = (string) ($_POST['ref'] ?? '');
+    // Commande à crédit : enregistrer ou supprimer un versement.
+    $creditAction = (string) ($_POST['credit_action'] ?? '');
+    if ($creditAction !== '') {
+        $order = find_order($pdo, $ref);
+        if ($order && order_is_credit($order)) {
+            if ($creditAction === 'add') {
+                $amount = max(0, (int) ($_POST['amount'] ?? 0));
+                $remaining = max(0, (int) $order['total'] - order_credit_paid($pdo, (int) $order['id']));
+                if ($amount < 1) flash('Indiquez le montant du versement.', 'error');
+                elseif ($amount > $remaining) flash('Le versement (' . fcfa($amount) . ') dépasse le reste à payer (' . fcfa($remaining) . ').', 'error');
+                else {
+                    $left = order_add_credit_payment($pdo, $order, $amount, trim((string) ($_POST['note'] ?? '')));
+                    flash('Versement de ' . fcfa($amount) . ' enregistré. ' . ($left ? 'Reste à payer : ' . fcfa($left) . '.' : 'Crédit soldé : commande payée.'));
+                }
+            } elseif ($creditAction === 'delete') {
+                $pdo->prepare('DELETE FROM order_payments WHERE id=? AND order_id=?')->execute([(int) ($_POST['payment_id'] ?? 0), (int) $order['id']]);
+                // Le crédit n'est plus soldé : la commande redevient « non payée ».
+                if (order_credit_paid($pdo, (int) $order['id']) < (int) $order['total']) {
+                    $pdo->prepare("UPDATE orders SET paid_at=NULL, status=IF(status='payee','nouvelle',status) WHERE id=?")->execute([(int) $order['id']]);
+                }
+                flash('Versement supprimé.');
+            }
+        }
+        redirect('commandes.php?' . http_build_query(['ref' => $ref]));
+    }
     $status = (string) ($_POST['status'] ?? '');
     $order = find_order($pdo, $ref);
     if ($order && isset(ORDER_STATUSES[$status]) && $status !== $order['status']) {
@@ -62,8 +88,14 @@ if ($order) {
     $first = $order['first_name'] ?: $order['customer_name'];
     $isPickup = order_is_pickup($order);
     $statusText = fn(string $k) => order_status_label($k, $isPickup, ORDER_STATUSES[$k][0]);
+    $isCredit = order_is_credit($order);
+    $creditPayments = $isCredit ? order_payments($pdo, (int) $order['id']) : [];
+    $creditPaid = array_sum(array_map(fn($p) => (int) $p['amount'], $creditPayments));
+    $creditRemaining = max(0, (int) $order['total'] - $creditPaid);
     if ($order['paid_at']) {
         $paymentInstruction = 'Votre paiement est confirmé.';
+    } elseif ($isCredit) {
+        $paymentInstruction = 'Paiement à crédit : ' . ($creditPaid ? 'déjà versé ' . fcfa($creditPaid) . ', ' : '') . 'reste à payer ' . fcfa($creditRemaining) . '.';
     } elseif ($order['payment_method'] === ONLINE_PAYMENT_METHOD) {
         $paymentInstruction = 'Vous pouvez la régler en ligne (Wave ou Orange Money) avec ce lien : ' . online_pay_link((string) $order['reference']);
     } elseif ($order['payment_method'] === 'wave') {
@@ -78,6 +110,7 @@ if ($order) {
     $orderReadyDate = order_ready_date($items);
     $readyInfo = $orderReadyDate ? ' Vos articles sur commande seront prêts le ' . date_fr($orderReadyDate, true) . ' : nous vous recontacterons pour ' . ($isPickup ? 'le retrait.' : 'la livraison.') : '';
     $amountDue = $order['payment_method'] === 'delivery' && !$order['paid_at'] ? 'Montant à régler : ' . fcfa((int) $order['total']) . '. ' : '';
+    if ($isCredit && !$order['paid_at']) $amountDue = 'Reste à payer (crédit) : ' . fcfa($creditRemaining) . '. ';
     $messages = [
         'Confirmer la commande' => "Bonjour $first, nous avons bien reçu votre commande {$order['reference']} (" . fcfa((int) $order['total']) . ")." . ($isPickup ? ' Retrait en boutique : ' . pickup_place_text() . '.' : '') . "$readyInfo $paymentInstruction Merci pour votre confiance ! — " . SHOP_NAME,
     ];
@@ -86,7 +119,9 @@ if ($order) {
     } else {
         $messages['Annoncer la livraison'] = "Bonjour $first, votre commande {$order['reference']} est en route ! Le livreur vous appellera à l'approche. " . $amountDue . '— ' . SHOP_NAME;
     }
-    if (!$order['paid_at'] && $order['payment_method'] === ONLINE_PAYMENT_METHOD) {
+    if (!$order['paid_at'] && $isCredit) {
+        $messages['Rappel de paiement (crédit)'] = "Bonjour $first,\n\nPetit rappel pour votre commande {$order['reference']} (" . fcfa((int) $order['total']) . ")." . ($creditPaid ? "\nDéjà versé : " . fcfa($creditPaid) : '') . "\nReste à payer : " . fcfa($creditRemaining) . "\n\nMerci de nous indiquer quand vous pourrez régler.\n— " . SHOP_NAME;
+    } elseif (!$order['paid_at'] && $order['payment_method'] === ONLINE_PAYMENT_METHOD) {
         $messages['Envoyer le lien de paiement en ligne'] = "Bonjour $first,\n\nPour votre commande {$order['reference']} :\nMontant à payer : " . fcfa((int) $order['total']) . "\nLien de paiement (Wave ou Orange Money) : " . online_pay_link((string) $order['reference']) . "\n\nVotre commande sera confirmée automatiquement après le paiement.\n— " . SHOP_NAME;
     } elseif (!$order['paid_at'] && $order['payment_method'] === 'wave') {
         $wavePayUrl = site_url('wave-pay.php?ref=' . rawurlencode((string) $order['reference']) . '&t=' . order_token((string) $order['reference']));
@@ -169,6 +204,33 @@ if ($order) {
           </div>
           <div class="mt-4 pt-4 border-t border-line text-sm"><p class="text-muted text-xs mb-1">Paiement</p><p class="font-medium"><?= e(order_payment_label($order)) ?></p><?php if ($order['wave_transaction_id']): ?><p class="text-xs text-muted">Transaction <?= e($order['wave_transaction_id']) ?></p><?php endif; ?></div>
         </section>
+        <?php if ($isCredit): ?>
+          <?= card_open('Crédit', 'card') ?>
+            <dl class="space-y-2 text-sm">
+              <div class="flex justify-between"><dt class="text-muted">Total</dt><dd class="tabular-nums"><?= fcfa((int) $order['total']) ?></dd></div>
+              <div class="flex justify-between"><dt class="text-muted">Déjà versé</dt><dd class="tabular-nums text-forest font-semibold"><?= fcfa($creditPaid) ?></dd></div>
+              <div class="flex justify-between text-base font-bold pt-2 border-t border-line"><dt>Reste à payer</dt><dd class="tabular-nums <?= $creditRemaining ? 'text-terra' : 'text-forest' ?>"><?= $creditRemaining ? fcfa($creditRemaining) : 'Soldé ✓' ?></dd></div>
+            </dl>
+            <?php if ($creditPayments): ?>
+              <ul class="mt-4 pt-4 border-t border-line space-y-2 text-sm">
+                <?php foreach ($creditPayments as $pay): ?>
+                  <li class="flex items-center justify-between gap-2">
+                    <span><span class="font-medium tabular-nums"><?= fcfa((int) $pay['amount']) ?></span><span class="block text-xs text-muted"><?= e(date('d/m/Y', strtotime((string) $pay['created_at']))) ?><?= $pay['note'] ? ' · ' . e($pay['note']) : '' ?></span></span>
+                    <form method="post"><?= csrf_field() ?><input type="hidden" name="ref" value="<?= e($order['reference']) ?>"><input type="hidden" name="credit_action" value="delete"><input type="hidden" name="payment_id" value="<?= (int) $pay['id'] ?>"><button class="text-xs text-muted hover:text-terra" data-confirm="Supprimer ce versement ?">Supprimer</button></form>
+                  </li>
+                <?php endforeach; ?>
+              </ul>
+            <?php endif; ?>
+            <?php if ($creditRemaining && $order['status'] !== 'annulee'): ?>
+              <form method="post" class="mt-4 pt-4 border-t border-line space-y-2">
+                <?= csrf_field() ?><input type="hidden" name="ref" value="<?= e($order['reference']) ?>"><input type="hidden" name="credit_action" value="add">
+                <div class="flex gap-2"><input type="number" name="amount" min="1" max="<?= $creditRemaining ?>" placeholder="Montant versé" class="field" required><button type="button" class="btn btn-outline btn-sm !h-11 whitespace-nowrap" onclick="this.form.amount.value=<?= $creditRemaining ?>">Tout</button></div>
+                <input name="note" maxlength="160" placeholder="Note (ex. Wave, espèces…)" class="field">
+                <button class="btn btn-primary w-full">Enregistrer le versement</button>
+              </form>
+            <?php endif; ?>
+          </section>
+        <?php endif; ?>
         <?= card_open('Écrire au client', 'whatsapp') ?>
           <div class="space-y-2">
             <?php foreach ($messages as $label => $msg): ?>
@@ -186,7 +248,7 @@ if ($order) {
 
 // ---- Liste
 $status = (string) ($_GET['statut'] ?? '');
-$payment = in_array($_GET['paiement'] ?? '', ['attente', 'payee'], true) ? (string) $_GET['paiement'] : '';
+$payment = in_array($_GET['paiement'] ?? '', ['attente', 'payee', 'credit'], true) ? (string) $_GET['paiement'] : '';
 $q = trim((string) ($_GET['q'] ?? ''));
 $mode = in_array($_GET['mode'] ?? '', ['livraison', 'retrait'], true) ? (string) $_GET['mode'] : '';
 $where = ['1=1']; $params = [];
@@ -195,15 +257,17 @@ if (isset(ORDER_STATUSES[$status])) { $where[] = 'o.status=?'; $params[] = $stat
 if ($status === 'a_traiter') $where[] = "o.status IN ('nouvelle','payee','en_preparation')";
 if ($payment === 'attente') $where[] = "o.payment_method IN ('wave','orange','geniuspay','pay221') AND o.paid_at IS NULL AND o.status<>'annulee'";
 if ($payment === 'payee') $where[] = 'o.paid_at IS NOT NULL AND o.status<>\'annulee\'';
+if ($payment === 'credit') $where[] = "o.payment_method='credit' AND o.paid_at IS NULL AND o.status<>'annulee'";
 if ($q !== '') { $where[] = '(o.reference LIKE ? OR o.customer_name LIKE ? OR o.phone LIKE ?)'; array_push($params, "%$q%", "%$q%", "%$q%"); }
 $page = max(1, (int) ($_GET['page'] ?? 1)); $per = 20;
 $count = $pdo->prepare('SELECT COUNT(*) FROM orders o WHERE ' . implode(' AND ', $where)); $count->execute($params);
 $total = (int) $count->fetchColumn(); $pages = max(1, (int) ceil($total / $per)); $page = min($page, $pages);
-$st = $pdo->prepare('SELECT o.*, dz.name zone_name, (SELECT SUM(quantity) FROM order_items WHERE order_id=o.id) items FROM orders o LEFT JOIN delivery_zones dz ON dz.id=o.delivery_zone_id WHERE ' . implode(' AND ', $where) . ' ORDER BY o.created_at DESC LIMIT ' . $per . ' OFFSET ' . (($page - 1) * $per));
+$st = $pdo->prepare('SELECT o.*, dz.name zone_name, (SELECT SUM(quantity) FROM order_items WHERE order_id=o.id) items, (SELECT COALESCE(SUM(amount),0) FROM order_payments WHERE order_id=o.id) credit_paid FROM orders o LEFT JOIN delivery_zones dz ON dz.id=o.delivery_zone_id WHERE ' . implode(' AND ', $where) . ' ORDER BY o.created_at DESC LIMIT ' . $per . ' OFFSET ' . (($page - 1) * $per));
 $st->execute($params);
 $orders = $st->fetchAll();
 $byStatus = $pdo->query('SELECT status, COUNT(*) n FROM orders GROUP BY status')->fetchAll(PDO::FETCH_KEY_PAIR);
 $pendingOnlinePayments = (int) $pdo->query("SELECT COUNT(*) FROM orders WHERE payment_method IN ('wave','orange','geniuspay','pay221') AND paid_at IS NULL AND status<>'annulee'")->fetchColumn();
+$creditStats = $pdo->query("SELECT COUNT(*) n, COALESCE(SUM(o.total - (SELECT COALESCE(SUM(amount),0) FROM order_payments WHERE order_id=o.id)),0) due FROM orders o WHERE o.payment_method='credit' AND o.paid_at IS NULL AND o.status<>'annulee'")->fetch();
 $todo = ($byStatus['nouvelle'] ?? 0) + ($byStatus['payee'] ?? 0) + ($byStatus['en_preparation'] ?? 0);
 
 $pageTitle = 'Commandes';
@@ -228,6 +292,7 @@ foreach (ORDER_STATUSES as $k => [$l]) $tabs[$k] = [$l, $byStatus[$k] ?? 0];
       <option value="">Tous les paiements</option>
       <option value="attente" <?= $payment === 'attente' ? 'selected' : '' ?>>À vérifier · paiements en ligne (<?= $pendingOnlinePayments ?>)</option>
       <option value="payee" <?= $payment === 'payee' ? 'selected' : '' ?>>Paiements reçus</option>
+      <option value="credit" <?= $payment === 'credit' ? 'selected' : '' ?>>À crédit · reste <?= fcfa((int) $creditStats['due']) ?> (<?= (int) $creditStats['n'] ?>)</option>
     </select>
     <select name="mode" class="field sm:!w-auto">
       <option value="">Livraison et retrait</option>
@@ -250,7 +315,7 @@ foreach (ORDER_STATUSES as $k => [$l]) $tabs[$k] = [$l, $byStatus[$k] ?? 0];
               <td class="text-muted whitespace-nowrap"><?= e(rel_date((string) $o['created_at'])) ?></td>
               <td class="text-muted"><?= (int) $o['items'] ?></td>
               <td class="font-semibold tabular-nums whitespace-nowrap"><?= fcfa((int) $o['total']) ?></td>
-              <td class="whitespace-nowrap text-xs"><?= e(order_payment_label($o)) ?><br><span class="<?= $o['paid_at'] ? 'text-forest font-semibold' : 'text-muted' ?>"><?= $o['paid_at'] ? 'Payée' : 'En attente' ?></span></td>
+              <td class="whitespace-nowrap text-xs"><?= e(order_payment_label($o)) ?><br><?php if (!$o['paid_at'] && order_is_credit($o)): ?><span class="text-terra font-semibold">Reste <?= fcfa(max(0, (int) $o['total'] - (int) $o['credit_paid'])) ?></span><?php else: ?><span class="<?= $o['paid_at'] ? 'text-forest font-semibold' : 'text-muted' ?>"><?= $o['paid_at'] ? 'Payée' : 'En attente' ?></span><?php endif; ?></td>
               <td class="!pr-5 sm:!pr-6"><div class="flex flex-col items-start gap-1"><?= status_badge((string) $o['status'], order_is_pickup($o)) ?><?= order_pickup_badge($o) ?><?= order_channel_badge($o) ?></div></td>
             </tr>
           <?php endforeach; ?>
