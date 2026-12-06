@@ -9,6 +9,7 @@ $q = fn(string $sql, array $p = []) => (function () use ($pdo, $sql, $p) { $s = 
 $valid = "o.status<>'annulee'";
 
 $kpi = $q("SELECT COUNT(*) n, COALESCE(SUM(total),0) rev, COALESCE(AVG(total),0) avg_basket, COALESCE(SUM(delivery_fee),0) fees, SUM(paid_at IS NOT NULL) paid FROM orders o WHERE $valid AND created_at>=?", [$since])->fetch();
+$split = orders_revenue_split($pdo, $since);
 $items = (int) $q("SELECT COALESCE(SUM(oi.quantity),0) FROM order_items oi JOIN orders o ON o.id=oi.order_id WHERE $valid AND o.created_at>=?", [$since])->fetchColumn();
 $cancelled = (int) $q("SELECT COUNT(*) FROM orders WHERE status='annulee' AND created_at>=?", [$since])->fetchColumn();
 
@@ -83,6 +84,7 @@ $bars = function (array $rows, string $key, string $valueKey, bool $money = true
 <div class="grid grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6 gap-4 mb-5">
   <?php foreach ([
     ['Chiffre d\'affaires', fcfa((int) $kpi['rev'])], ['Commandes', (int) $kpi['n']], ['Panier moyen', fcfa((int) $kpi['avg_basket'])],
+    ['Encaissé (payé)', fcfa($split['cashed'])], ['À crédit · reste dû', fcfa($split['credit_due'])], ['En attente de paiement', fcfa($split['pending'])],
     ['Articles vendus', $items], ['Taux payé', $kpi['n'] ? round($kpi['paid'] / $kpi['n'] * 100) . ' %' : '—'], ['Annulations', $cancelled],
   ] as [$l, $v]): ?>
     <div class="bg-white rounded-2xl border border-line p-4"><p class="text-xs text-muted"><?= e($l) ?></p><p class="font-display text-xl sm:text-2xl mt-1 whitespace-nowrap tabular-nums"><?= e((string) $v) ?></p></div>

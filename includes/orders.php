@@ -220,6 +220,27 @@ function order_add_credit_payment(PDO $pdo, array $order, int $amount, string $n
     return $remaining;
 }
 
+/**
+ * Répartition du chiffre d'affaires des commandes non annulées créées dans [since, until[ :
+ * total = encaissé (payées + versements des crédits) + crédit restant dû + autres paiements en attente.
+ */
+function orders_revenue_split(PDO $pdo, string $since, ?string $until = null): array
+{
+    orders_credit_ensure($pdo);
+    $paid = 'CAST(COALESCE(op.paid,0) AS SIGNED)';
+    $sql = "SELECT COALESCE(SUM(o.total),0) total,
+        COALESCE(SUM(CASE WHEN o.paid_at IS NOT NULL THEN o.total WHEN o.payment_method='credit' THEN LEAST(o.total, $paid) ELSE 0 END),0) cashed,
+        COALESCE(SUM(CASE WHEN o.paid_at IS NULL AND o.payment_method='credit' THEN GREATEST(CAST(o.total AS SIGNED) - $paid, 0) ELSE 0 END),0) credit_due,
+        COALESCE(SUM(o.payment_method='credit'),0) credit_n,
+        COALESCE(SUM(o.paid_at IS NULL AND o.payment_method='credit'),0) credit_open,
+        COALESCE(SUM(CASE WHEN o.paid_at IS NULL AND o.payment_method<>'credit' THEN o.total ELSE 0 END),0) pending
+        FROM orders o LEFT JOIN (SELECT order_id, SUM(amount) paid FROM order_payments GROUP BY order_id) op ON op.order_id=o.id
+        WHERE o.status<>'annulee' AND o.created_at>=?" . ($until !== null ? ' AND o.created_at<?' : '');
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute($until !== null ? [$since, $until] : [$since]);
+    return array_map('intval', $stmt->fetch());
+}
+
 /** Libellé du paiement d'une commande (« delivery » = à la réception : au livreur ou en boutique). */
 function order_payment_label(array $order): string
 {

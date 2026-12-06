@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/ui.php';
+require_once dirname(__DIR__) . '/includes/orders.php';
 
 $period = in_array((int) ($_GET['p'] ?? 7), [7, 30, 90], true) ? (int) ($_GET['p'] ?? 7) : 7;
 $start = new DateTimeImmutable('today -' . ($period - 1) . ' days');
@@ -60,6 +61,9 @@ $best->execute([$s]);
 $best = $best->fetchAll();
 $bestMax = max(1, ...array_map(fn($b) => (int) $b['qty'], $best ?: [['qty' => 1]]));
 $latest = $pdo->query('SELECT reference, customer_name, created_at, total, status FROM orders ORDER BY created_at DESC LIMIT 6')->fetchAll();
+// Chiffre d'affaires réellement encaissé vs ventes à crédit (reste dû)
+$split = orders_revenue_split($pdo, $s);
+$creditAll = $pdo->query("SELECT COUNT(*) n, COALESCE(SUM(GREATEST(CAST(o.total AS SIGNED) - CAST((SELECT COALESCE(SUM(amount),0) FROM order_payments WHERE order_id=o.id) AS SIGNED), 0)),0) due FROM orders o WHERE o.payment_method='credit' AND o.paid_at IS NULL AND o.status<>'annulee'")->fetch();
 $heroImg = is_file(dirname(__DIR__) . '/assets/img/hero.webp') ? url('assets/img/hero.webp') : null;
 
 $hour = (int) date('G');
@@ -106,6 +110,25 @@ $cards = [
       </div>
     </div>
   <?php endforeach; ?>
+</div>
+
+<?php $pct = fn(int $v) => $split['total'] > 0 ? round($v / $split['total'] * 100, 1) : 0; ?>
+<div class="mt-5 bg-white rounded-2xl border border-line p-5">
+  <div class="flex flex-wrap items-center justify-between gap-2 mb-4">
+    <p class="font-semibold">Chiffre d'affaires : encaissé ou à crédit</p>
+    <p class="text-xs text-muted">Commandes de la période · total <?= fcfa($split['total']) ?></p>
+  </div>
+  <div class="h-2.5 rounded-full bg-[#EFE9DC] overflow-hidden flex">
+    <div class="h-full bg-forest" style="width:<?= $pct($split['cashed']) ?>%"></div>
+    <div class="h-full bg-terra" style="width:<?= $pct($split['credit_due']) ?>%"></div>
+    <div class="h-full bg-[#D9C6A3]" style="width:<?= $pct($split['pending']) ?>%"></div>
+  </div>
+  <div class="mt-4 grid sm:grid-cols-2 xl:grid-cols-4 gap-4">
+    <div><p class="text-xs text-muted inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-forest"></span>Encaissé (payé)</p><p class="font-display text-xl tabular-nums mt-0.5"><?= fcfa($split['cashed']) ?></p><p class="text-[11px] text-muted">Inclut les acomptes et versements des crédits</p></div>
+    <div><p class="text-xs text-muted inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-terra"></span>À crédit · reste dû</p><p class="font-display text-xl tabular-nums mt-0.5 text-terra"><?= fcfa($split['credit_due']) ?></p><p class="text-[11px] text-muted"><?= $split['credit_open'] ?> crédit(s) en cours sur <?= $split['credit_n'] ?> vente(s) à crédit</p></div>
+    <div><p class="text-xs text-muted inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#D9C6A3]"></span>Autres paiements en attente</p><p class="font-display text-xl tabular-nums mt-0.5"><?= fcfa($split['pending']) ?></p><p class="text-[11px] text-muted">À la livraison, Wave, Orange Money non confirmés</p></div>
+    <a href="commandes.php?paiement=credit" class="block rounded-xl bg-cream/60 hover:bg-cream p-3 -m-1"><p class="text-xs text-muted">Total des crédits à recouvrer (toutes dates)</p><p class="font-display text-xl tabular-nums mt-0.5 text-terra"><?= fcfa((int) $creditAll['due']) ?></p><p class="text-[11px] text-muted"><?= (int) $creditAll['n'] ?> commande(s) · voir la liste →</p></a>
+  </div>
 </div>
 
 <div class="mt-5 grid xl:grid-cols-[1.75fr_1fr] gap-5">
